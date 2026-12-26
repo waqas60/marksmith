@@ -48,18 +48,10 @@ export function SubmissionSetup({
 
   return (
     <section className="studio-fade max-w-[70rem] mx-auto pt-8 pb-20">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-        <div>
-          <p className="mono text-[0.74rem] uppercase tracking-[0.12em] text-olive mb-1.5">
-            Step 1 of 4 · Assessment setup
-          </p>
-          <h1 className="editorial text-[2.1rem] sm:text-[2.7rem] text-ink leading-[1.08]">
-            Set the academic standard
-          </h1>
-          <p className="text-olive mt-2 max-w-[42rem]">
-            Marksmith adapts its rubric, expected depth, terminology, and marking rigor to your level, subject, and assessment format.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <p className="mono text-[0.74rem] uppercase tracking-[0.12em] text-olive">
+          Step 1 of 4 · Assessment setup
+        </p>
         <button
           type="button"
           onClick={onCancel}
