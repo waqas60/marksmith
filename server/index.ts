@@ -30,6 +30,7 @@ import {
   TutorSessionRequestSchema,
 } from './schemas.js';
 import { createUrduTutorProvider, NEU_RECORDING_DISCLOSURE } from './tutor/provider.js';
+import { synthesizeTutorSpeech } from './tutor/voice.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -362,6 +363,22 @@ app.post('/api/tutor/session', async (req, res) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unable to start tutor session.';
     res.status(500).json({ error: message, code: 'TUTOR_SESSION_ERROR' });
+  }
+});
+
+// Bilingual Urdu/English tutor voice synthesis (Gemini 3.8 TTS, no raw audio stored)
+app.post('/api/tutor/speak', async (req, res) => {
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  const language = req.body?.language === 'english' ? 'english' : 'urdu';
+  if (!text || text.length > 900) {
+    res.status(400).json({ error: 'Invalid speech text.', code: 'INVALID_REQUEST' });
+    return;
+  }
+  try {
+    const audio = await synthesizeTutorSpeech(text, language);
+    res.json(audio);
+  } catch {
+    res.status(503).json({ error: 'Voice unavailable right now.', code: 'VOICE_UNAVAILABLE' });
   }
 });
 

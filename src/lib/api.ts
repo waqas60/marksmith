@@ -172,6 +172,19 @@ export async function startTutorSession(payload: {
   return data.session;
 }
 
+export async function speakTutorText(
+  text: string,
+  language: 'urdu' | 'english'
+): Promise<{ audioBase64: string; mimeType: string }> {
+  return handleJson<{ audioBase64: string; mimeType: string }>(
+    await fetch('/api/tutor/speak', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, language }),
+    })
+  );
+}
+
 export async function requestTutorHint(payload: {
   language: 'urdu' | 'english';
   academicLevel?: AcademicLevelId;

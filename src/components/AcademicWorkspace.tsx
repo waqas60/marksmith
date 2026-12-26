@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -7,11 +7,18 @@ import {
   Send,
   Check,
   BookOpen,
+  Volume2,
+  VolumeX,
+  Square,
+  Loader2,
+  Mic,
+  MicOff,
 } from 'lucide-react';
 import {
   checkRetryAttempt,
   fetchFullSolution,
   requestTutorHint,
+  speakTutorText,
   startTutorSession,
   type FullSolutionResponse,
 } from '../lib/api';
@@ -67,12 +74,144 @@ export function AcademicWorkspace({
   const [revealedSteps, setRevealedSteps] = useState(1);
   const [solutionError, setSolutionError] = useState<string | null>(null);
 
-  // Ask teacher (CLOSED by default, clean Urdu/English chat, ZERO technical warnings)
+  // Ask teacher (CLOSED by default, clean Urdu/English voice + chat, ZERO technical warnings)
   const [teacherOpen, setTeacherOpen] = useState(false);
   const [language, setLanguage] = useState<'urdu' | 'english'>('urdu');
   const [tutorTurns, setTutorTurns] = useState<Array<{ role: 'tutor' | 'student'; text: string }>>([]);
   const [studentReply, setStudentReply] = useState('');
   const [loadingTutor, setLoadingTutor] = useState(false);
+
+  // Voice playback & microphone dictation
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
+  const [loadingVoiceIdx, setLoadingVoiceIdx] = useState<number | null>(null);
+  const [listeningMic, setListeningMic] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCacheRef = useRef<Map<string, string>>(new Map());
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  const speechRecAvailable =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window as unknown as Record<string, unknown>).SpeechRecognition ||
+        (window as unknown as Record<string, unknown>).webkitSpeechRecognition
+    );
+
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingIdx(null);
+    setLoadingVoiceIdx(null);
+  };
+
+  useEffect(() => {
+    const cache = audioCacheRef.current;
+    return () => {
+      stopAudio();
+      recognitionRef.current?.stop();
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
+    };
+  }, []);
+
+  const playTeacherVoice = async (text: string, idx: number, lang: 'urdu' | 'english' = language) => {
+    if (speakingIdx === idx) {
+      stopAudio();
+      return;
+    }
+    stopAudio();
+    const cacheKey = `${lang}:${text}`;
+    let blobUrl = audioCacheRef.current.get(cacheKey);
+
+    try {
+      if (!blobUrl) {
+        setLoadingVoiceIdx(idx);
+        const res = await speakTutorText(text, lang);
+        const binary = atob(res.audioBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        blobUrl = URL.createObjectURL(new Blob([bytes], { type: res.mimeType || 'audio/wav' }));
+        audioCacheRef.current.set(cacheKey, blobUrl);
+      }
+      setLoadingVoiceIdx(null);
+      const audio = new Audio(blobUrl);
+      audioRef.current = audio;
+      setSpeakingIdx(idx);
+      audio.onended = () => {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+          setSpeakingIdx(null);
+        }
+      };
+      audio.onerror = () => {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+          setSpeakingIdx(null);
+        }
+      };
+      await audio.play();
+    } catch {
+      setLoadingVoiceIdx(null);
+      // Quiet fallback to browser speech synthesis if server TTS is momentarily busy
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = lang === 'urdu' ? 'ur-PK' : 'en-US';
+        utter.onend = () => setSpeakingIdx(null);
+        utter.onerror = () => setSpeakingIdx(null);
+        setSpeakingIdx(idx);
+        window.speechSynthesis.speak(utter);
+      }
+    }
+  };
+
+  const toggleMicInput = () => {
+    if (listeningMic && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListeningMic(false);
+      return;
+    }
+    const win = window as unknown as Record<
+      string,
+      new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+        stop: () => void;
+      }
+    >;
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) return;
+
+    stopAudio();
+    const rec = new SpeechRec();
+    rec.lang = language === 'urdu' ? 'ur-PK' : 'en-US';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (event) => {
+      const spoken = event.results?.[0]?.[0]?.transcript?.trim() || '';
+      if (spoken) {
+        setStudentReply((prev) => (prev ? `${prev} ${spoken}` : spoken));
+      }
+    };
+    rec.onerror = () => setListeningMic(false);
+    rec.onend = () => {
+      setListeningMic(false);
+      recognitionRef.current = null;
+    };
+    recognitionRef.current = rec;
+    setListeningMic(true);
+    rec.start();
+  };
 
   const canShowFullSolution = solved || attemptCount >= 1;
   const activePage = pages[0] || null;
@@ -141,9 +280,11 @@ export function AcademicWorkspace({
 
   const handleOpenTeacher = async (nextLang?: 'urdu' | 'english') => {
     const lang = nextLang || language;
+    stopAudio();
     setLanguage(lang);
     setTeacherOpen(true);
     setLoadingTutor(true);
+    let openingText = '';
     try {
       const s = await startTutorSession({
         consentAccepted: false,
@@ -158,27 +299,22 @@ export function AcademicWorkspace({
         correctionDirection: firstWrongFinding?.correctionDirection || '',
         errorType: firstWrongFinding?.errorType,
       });
-      setTutorTurns([
-        {
-          role: 'tutor',
-          text:
-            lang === 'english'
-              ? firstWrongFinding?.hintEnglish || s.openingPrompt
-              : firstWrongFinding?.hintUrdu || s.openingPromptUrdu,
-        },
-      ]);
+      openingText =
+        lang === 'english'
+          ? firstWrongFinding?.hintEnglish || s.openingPrompt
+          : firstWrongFinding?.hintUrdu || s.openingPromptUrdu;
+      setTutorTurns([{ role: 'tutor', text: openingText }]);
     } catch {
-      setTutorTurns([
-        {
-          role: 'tutor',
-          text:
-            lang === 'english'
-              ? firstWrongFinding?.correctionDirection || 'Tell me which part feels tricky.'
-              : firstWrongFinding?.hintUrdu || 'Batao kis step mein mushkil lag rahi hai?',
-        },
-      ]);
+      openingText =
+        lang === 'english'
+          ? firstWrongFinding?.correctionDirection || 'Tell me which part feels tricky.'
+          : firstWrongFinding?.hintUrdu || 'Batao kis step mein mushkil lag rahi hai?';
+      setTutorTurns([{ role: 'tutor', text: openingText }]);
     } finally {
       setLoadingTutor(false);
+      if (voiceEnabled && openingText) {
+        void playTeacherVoice(openingText, 0, lang);
+      }
     }
   };
 
@@ -186,10 +322,13 @@ export function AcademicWorkspace({
     e.preventDefault();
     const msg = studentReply.trim();
     if (!msg) return;
+    stopAudio();
     setStudentReply('');
     const nextTurns = [...tutorTurns, { role: 'student' as const, text: msg }];
     setTutorTurns(nextTurns);
     setLoadingTutor(true);
+    let reply = '';
+    const replyIdx = nextTurns.length;
     try {
       const hint = await requestTutorHint({
         language,
@@ -205,21 +344,19 @@ export function AcademicWorkspace({
         turnNumber: Math.max(1, nextTurns.filter((t) => t.role === 'student').length),
         history: nextTurns,
       });
-      const reply = (language === 'english' ? hint.reply : hint.replyUrdu).trim();
+      reply = (language === 'english' ? hint.reply : hint.replyUrdu).trim();
       setTutorTurns((prev) => [...prev, { role: 'tutor', text: reply }]);
     } catch {
-      setTutorTurns((prev) => [
-        ...prev,
-        {
-          role: 'tutor',
-          text:
-            language === 'english'
-              ? 'Take another look at the first highlighted step and try one small change.'
-              : 'Pehle highlighted step ko dobara dekho aur ek chhota step try karo.',
-        },
-      ]);
+      reply =
+        language === 'english'
+          ? 'Take another look at the first highlighted step and try one small change.'
+          : 'Pehle highlighted step ko dobara dekho aur ek chhota step try karo.';
+      setTutorTurns((prev) => [...prev, { role: 'tutor', text: reply }]);
     } finally {
       setLoadingTutor(false);
+      if (voiceEnabled && reply) {
+        void playTeacherVoice(reply, replyIdx, language);
+      }
     }
   };
 
@@ -401,6 +538,9 @@ export function AcademicWorkspace({
                   if (tutorTurns.length === 0) void handleOpenTeacher(language);
                   else setTeacherOpen(true);
                 } else {
+                  stopAudio();
+                  recognitionRef.current?.stop();
+                  setListeningMic(false);
                   setTeacherOpen(false);
                 }
               }}
@@ -419,7 +559,29 @@ export function AcademicWorkspace({
 
             {teacherOpen && (
               <div className="px-5 pb-5 pt-1 border-t border-border/60 space-y-3">
-                <div className="flex items-center justify-end gap-1 pt-2">
+                <div className="flex items-center justify-between gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !voiceEnabled;
+                      setVoiceEnabled(next);
+                      if (!next) stopAudio();
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[0.76rem] font-medium cursor-pointer transition-colors ${
+                      voiceEnabled
+                        ? 'bg-desk border-ink/40 text-ink'
+                        : 'bg-transparent border-line text-olive'
+                    }`}
+                    title={voiceEnabled ? 'Voice on' : 'Voice muted'}
+                  >
+                    {voiceEnabled ? (
+                      <Volume2 className="w-3.5 h-3.5 text-red" />
+                    ) : (
+                      <VolumeX className="w-3.5 h-3.5" />
+                    )}
+                    <span>{voiceEnabled ? 'Voice on' : 'Voice off'}</span>
+                  </button>
+
                   <div className="flex rounded border border-line overflow-hidden text-[0.78rem]">
                     <button
                       type="button"
@@ -448,11 +610,30 @@ export function AcademicWorkspace({
                       key={idx}
                       className={`p-2.5 rounded text-[0.88rem] leading-snug ${
                         t.role === 'tutor'
-                          ? 'bg-desk text-ink border border-line/60'
+                          ? 'bg-desk text-ink border border-line/60 flex items-start gap-2'
                           : 'bg-ink text-surface ml-6'
                       }`}
                     >
-                      <SmartMathLine text={t.text} prose />
+                      <div className="flex-1 min-w-0">
+                        <SmartMathLine text={t.text} prose />
+                      </div>
+                      {t.role === 'tutor' && (
+                        <button
+                          type="button"
+                          onClick={() => void playTeacherVoice(t.text, idx, language)}
+                          className="shrink-0 mt-0.5 p-1 rounded border border-line/80 bg-surface text-ink hover:border-ink cursor-pointer"
+                          aria-label={speakingIdx === idx ? 'Stop voice' : 'Listen'}
+                          title={speakingIdx === idx ? 'Stop' : 'Listen'}
+                        >
+                          {loadingVoiceIdx === idx ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-olive" />
+                          ) : speakingIdx === idx ? (
+                            <Square className="w-3.5 h-3.5 text-red fill-red" />
+                          ) : (
+                            <Volume2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
                     </div>
                   ))}
                   {loadingTutor && (
@@ -465,9 +646,36 @@ export function AcademicWorkspace({
                     type="text"
                     value={studentReply}
                     onChange={(e) => setStudentReply(e.target.value)}
-                    placeholder={language === 'urdu' ? 'Apna sawal likho…' : 'Ask a question…'}
+                    placeholder={
+                      listeningMic
+                        ? language === 'urdu'
+                          ? 'Sun raha hoon…'
+                          : 'Listening…'
+                        : language === 'urdu'
+                        ? 'Apna sawal likho…'
+                        : 'Ask a question…'
+                    }
                     className="flex-1 min-w-0 px-3 py-2 bg-desk/50 border border-line rounded-[10px_13px_11px_12px] text-[0.88rem] focus:outline-none focus:border-ink"
                   />
+                  {speechRecAvailable && (
+                    <button
+                      type="button"
+                      onClick={toggleMicInput}
+                      className={`px-3 py-2 cursor-pointer border-2 rounded-[14px_18px_15px_19px] transition-colors ${
+                        listeningMic
+                          ? 'bg-red text-surface border-red'
+                          : 'bg-transparent text-ink border-ink hover:bg-surface'
+                      }`}
+                      aria-label={listeningMic ? 'Stop listening' : 'Speak your question'}
+                      title={listeningMic ? 'Stop listening' : 'Speak your question'}
+                    >
+                      {listeningMic ? (
+                        <MicOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Mic className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="submit"
                     disabled={loadingTutor || !studentReply.trim()}

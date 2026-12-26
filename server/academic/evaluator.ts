@@ -6,10 +6,15 @@ import { hasGeminiKey } from '../env.js';
  * When the previous step has a linear factor like (r - 2)(r - 3) = 0, rewrites to a gentle
  * Socratic question like: "If r - 2 = 0, what is r?"
  */
-function refineNonSpoilingHint(hint: string, prevLine: string, _currLine: string): string {
+function refineNonSpoilingHint(
+  hint: string,
+  prevLine: string,
+  _currLine: string,
+  language: 'english' | 'urdu' = 'english'
+): string {
   const trimmed = hint.trim();
   const spoilsSign =
-    /\b(positive|negative)\s+values?\b|\bshould\s+be\s+(positive|negative)\b|\bvalues?\s+(?:for\s+\w+\s+)?(?:are|should\s+be)\s+(positive|negative)\b|\bcorrect\s+(positive|negative)\b|\bflip(?:s|ped)?\s+to\s+(positive|negative)\b/i.test(
+    /\b(positive|negative)\s+(values?|aayengi|aayega|hogi|honge|hoga|hain|sign)\b|\bshould\s+be\s+(positive|negative)\b|\bvalues?\s+(?:for\s+\w+\s+)?(?:are|should\s+be)\s+(positive|negative)\b|\bcorrect\s+(positive|negative)\b|\bflip(?:s|ped)?\s+to\s+(positive|negative)\b|\b(positive|negative)\s+ho\s+jayega\b/i.test(
       trimmed
     );
   if (!spoilsSign) return trimmed;
@@ -18,9 +23,13 @@ function refineNonSpoilingHint(hint: string, prevLine: string, _currLine: string
   if (factorMatch) {
     const [, variable, sign, num] = factorMatch;
     const op = sign === '+' ? '+' : '−';
-    return `If ${variable} ${op} ${num} = 0, what is ${variable}?`;
+    return language === 'urdu'
+      ? `Agar ${variable} ${op} ${num} = 0 ho, toh ${variable} kya hoga?`
+      : `If ${variable} ${op} ${num} = 0, what is ${variable}?`;
   }
-  return 'Set one factor equal to zero and solve for the variable.';
+  return language === 'urdu'
+    ? 'Kisi ek factor ko zero ke barabar rakh kar variable ki value socho.'
+    : 'Set one factor equal to zero and solve for the variable.';
 }
 import { runGeminiWithFallback } from '../gemini/router.js';
 import { markSolution, type StepVerdict } from '../math/engine.js';
@@ -599,15 +608,24 @@ Strict style rules:
               ? String.fromCharCode(97 + misCursor++)
               : '?';
 
+          const prevLine = fIdx > 0 ? findings[fIdx - 1].originalText : '';
           const sanitizedHint = refineNonSpoilingHint(
             note.correctionDirection,
-            fIdx > 0 ? findings[fIdx - 1].originalText : '',
-            findings[fIdx].originalText
+            prevLine,
+            findings[fIdx].originalText,
+            'english'
           );
           const sanitizedEnglishHint = refineNonSpoilingHint(
             note.hintEnglish,
-            fIdx > 0 ? findings[fIdx - 1].originalText : '',
-            findings[fIdx].originalText
+            prevLine,
+            findings[fIdx].originalText,
+            'english'
+          );
+          const sanitizedUrduHint = refineNonSpoilingHint(
+            note.hintUrdu,
+            prevLine,
+            findings[fIdx].originalText,
+            'urdu'
           );
 
           findings[fIdx] = {
@@ -618,7 +636,7 @@ Strict style rules:
             marginNote: note.marginNote,
             explanation: note.explanation,
             correctionDirection: sanitizedHint,
-            hintUrdu: note.hintUrdu,
+            hintUrdu: sanitizedUrduHint,
             hintEnglish: sanitizedEnglishHint,
             needsReview: note.verdict === 'uncertain',
             tag,
