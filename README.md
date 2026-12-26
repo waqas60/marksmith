@@ -8,24 +8,6 @@
 
 Upload your handwritten work. Marksmith checks your answers step by step, highlights what's correct, catches mistakes, and shows you exactly what's missing.
 
-## Supported Academic Levels
-
-- **School** (Grades 6–10 / O-Level / Matriculation) — foundational concepts, definitions, clear basic steps.
-- **College / Intermediate** (FSc / A-Level / Higher Secondary) — structured answers, multi-step numerical work, derivations, SI units.
-- **Undergraduate** (BS / BSc / BE / BA) — rigorous derivations, proofs, algorithms, edge cases, complexity, lab reasoning.
-- **Master's / Postgraduate** (MS / MPhil / MSc) — methodological justification, explicit assumptions, critical evaluation, limitations, and calibrated conclusions.
-
-## Supported Subjects
-
-| Domain Mode | Subjects |
-| --- | --- |
-| **Hybrid deterministic + rubric** | Mathematics, Physics, Chemistry, Electrical Engineering, Mechanical Engineering, Statistics, Economics |
-| **Rubric & evidence based** | Biology, Computer Science, English, Pakistan Studies, Islamiat, History, Other Subjects |
-
-## Supported Assessment Types
-
-Mathematical solution · Numerical problem · Conceptual explanation · Short answer · Long written answer · Proof / derivation · Programming / pseudocode · Technical report · Analytical / critical answer · Laboratory report.
-
 ## Core Features
 
 - **Multi-page capture studio:** Capture with rear camera (`facingMode: environment`), upload multiple images, drag-and-drop, reorder, replace, remove, rotate 90°, enhance contrast, and manually adjust 4-corner perspective crops per page.
