@@ -1,14 +1,46 @@
+import { useEffect, useState } from 'react';
+import { recordVisitorHit } from '../lib/api';
+
 interface StudioHeaderProps {
   activeView: 'home' | 'setup' | 'scan' | 'review' | 'workspace';
   onGoHome: () => void;
   onStartMarking: () => void;
 }
 
-export function StudioHeader({
-  activeView,
-  onGoHome,
-  onStartMarking,
-}: StudioHeaderProps) {
+const VISITOR_ID_KEY = 'marksmith_visitor_id';
+
+function getOrCreateVisitorId(): string {
+  try {
+    let id = window.localStorage.getItem(VISITOR_ID_KEY);
+    if (!id) {
+      id =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `v-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.localStorage.setItem(VISITOR_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return `v-ephemeral-${Date.now()}`;
+  }
+}
+
+export function StudioHeader({ activeView, onGoHome }: StudioHeaderProps) {
+  const [visitorCount, setVisitorCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const id = getOrCreateVisitorId();
+    recordVisitorHit(id)
+      .then((count) => {
+        if (!cancelled) setVisitorCount(count);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <header className="no-print mx-auto flex w-full max-w-[72rem] shrink-0 items-center justify-between gap-4 px-5 pt-5 pb-3 sm:px-8 sm:pt-6">
       <button
@@ -36,33 +68,31 @@ export function StudioHeader({
         </svg>
       </button>
 
-      <nav aria-label="On this page" className="flex items-center gap-6 sm:gap-7 font-semibold text-[0.98rem]">
-        {activeView === 'home' ? (
-          <>
-            <a
-              href="#how-it-works"
-              className="hidden sm:inline-block text-ink underline-offset-[5px] hover:underline"
-            >
-              How it marks
-            </a>
-            <button
-              type="button"
-              onClick={onStartMarking}
-              className="text-ink underline decoration-red decoration-[2.5px] underline-offset-[5px] hover:opacity-80 cursor-pointer bg-transparent border-0 p-0"
-            >
-              Mark my work
-            </button>
-          </>
-        ) : (
+      <div className="flex items-center gap-4">
+        {activeView !== 'home' && (
           <button
             type="button"
             onClick={onGoHome}
-            className="text-olive hover:text-ink underline-offset-[5px] hover:underline cursor-pointer bg-transparent border-0 p-0"
+            className="text-[0.92rem] font-semibold text-olive hover:text-ink underline-offset-[5px] hover:underline cursor-pointer bg-transparent border-0 p-0"
           >
             ← Back to desk
           </button>
         )}
-      </nav>
+
+        <div
+          aria-live="polite"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[10px_13px_11px_12px] bg-surface border border-line text-[0.86rem] text-ink shadow-[0_2px_0_rgba(27,25,21,0.08)]"
+          title="Real unique visitors recorded by the server"
+        >
+          <span className="w-2 h-2 rounded-full bg-green shrink-0" aria-hidden="true" />
+          <span className="type font-semibold tabular-nums">
+            {visitorCount === null ? '—' : visitorCount.toLocaleString()}
+          </span>
+          <span className="text-olive text-[0.82rem]">
+            {visitorCount === 1 ? 'visitor' : 'visitors'}
+          </span>
+        </div>
+      </div>
     </header>
   );
 }

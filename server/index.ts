@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -52,6 +53,48 @@ app.get('/api/health', (_req, res) => {
     },
     disclosure: NEU_RECORDING_DISCLOSURE,
   });
+});
+
+// Real persistent visitor counter (deduped per browser visitor ID; never fabricated)
+const visitorsFile = path.resolve(__dirname, '../../data/visitors.json');
+function loadVisitorState(): { total: number; seenIds: string[] } {
+  try {
+    if (fs.existsSync(visitorsFile)) {
+      const parsed = JSON.parse(fs.readFileSync(visitorsFile, 'utf8'));
+      if (typeof parsed?.total === 'number' && Array.isArray(parsed?.seenIds)) {
+        return { total: parsed.total, seenIds: parsed.seenIds };
+      }
+    }
+  } catch {
+    // ignore corrupt/missing file
+  }
+  return { total: 0, seenIds: [] };
+}
+function saveVisitorState(state: { total: number; seenIds: string[] }) {
+  try {
+    fs.mkdirSync(path.dirname(visitorsFile), { recursive: true });
+    // Cap stored IDs list at 5000 while keeping accurate total
+    const trimmed = state.seenIds.length > 5000 ? state.seenIds.slice(-5000) : state.seenIds;
+    fs.writeFileSync(visitorsFile, JSON.stringify({ total: state.total, seenIds: trimmed }, null, 2));
+  } catch {
+    // ignore write failures
+  }
+}
+
+app.get('/api/visitors', (_req, res) => {
+  const state = loadVisitorState();
+  res.json({ count: state.total });
+});
+
+app.post('/api/visitors/hit', (req, res) => {
+  const rawId = typeof req.body?.visitorId === 'string' ? req.body.visitorId.trim().slice(0, 80) : '';
+  const state = loadVisitorState();
+  if (rawId && !state.seenIds.includes(rawId)) {
+    state.total += 1;
+    state.seenIds.push(rawId);
+    saveVisitorState(state);
+  }
+  res.json({ count: state.total });
 });
 
 // Academic catalog: levels, subjects, assessment types

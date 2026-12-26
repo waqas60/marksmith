@@ -29,6 +29,17 @@ export async function fetchHealth(): Promise<{
   return handleJson(await fetch('/api/health'));
 }
 
+export async function recordVisitorHit(visitorId: string): Promise<number> {
+  const data = await handleJson<{ count: number }>(
+    await fetch('/api/visitors/hit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visitorId }),
+    })
+  );
+  return data.count;
+}
+
 export async function fetchCatalog(): Promise<AcademicCatalog> {
   return handleJson(await fetch('/api/catalog'));
 }
