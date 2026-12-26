@@ -28,6 +28,7 @@ interface AssessmentReviewProps {
   onChangeItems: (items: ExtractedItem[]) => void;
   onChangeRubric: (rubric: AssessmentRubric) => void;
   onEvaluate: () => void;
+  onRetryExtraction?: () => void;
   onBack: () => void;
 }
 
@@ -45,6 +46,7 @@ export function AssessmentReview({
   onChangeItems,
   onChangeRubric,
   onEvaluate,
+  onRetryExtraction,
   onBack,
 }: AssessmentReviewProps) {
   const [activePageIdx, setActivePageIdx] = useState(0);
@@ -183,12 +185,24 @@ export function AssessmentReview({
           {/* Right: Content & Rubric tabs */}
           <div className="space-y-4">
             {extractionError && (
-              <div className="p-3.5 rounded border border-amber/60 bg-amber/12 flex items-start gap-2.5 text-[0.88rem]">
-                <AlertTriangle className="w-4 h-4 text-[#8B651D] shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-ink">Automatic extraction unavailable</p>
-                  <p className="text-ink/85 mt-0.5">{extractionError}</p>
+              <div className="p-3.5 rounded border border-amber/60 bg-amber/12 flex items-start justify-between gap-3 text-[0.88rem]">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-[#8B651D] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-ink">Automatic extraction unavailable</p>
+                    <p className="text-ink/85 mt-0.5">{extractionError}</p>
+                  </div>
                 </div>
+                {onRetryExtraction && pages.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={isExtracting}
+                    onClick={onRetryExtraction}
+                    className="ms-btn-secondary px-3 py-1.5 text-[0.8rem] shrink-0"
+                  >
+                    {isExtracting ? 'Reading…' : 'Retry'}
+                  </button>
+                )}
               </div>
             )}
 

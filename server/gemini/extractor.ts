@@ -137,6 +137,108 @@ function stripJsonFences(raw: string): string {
     .trim();
 }
 
+function clamp01(val: unknown, fallback: number): number {
+  const num = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  const scaled = num > 1 && num <= 1000 ? num / 1000 : num;
+  return Math.max(0, Math.min(1, scaled));
+}
+
+function clampConfidence(val: unknown): number {
+  const num = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(num)) return 0.85;
+  const scaled = num > 1 && num <= 100 ? num / 100 : num;
+  return Math.max(0, Math.min(1, scaled));
+}
+
+const VALID_SUBJECTS = new Set([
+  'algebra',
+  'linear_equation',
+  'quadratic_equation',
+  'rearrangement',
+  'differentiation',
+  'unknown',
+]);
+const VALID_TASKS = new Set(['solve', 'simplify', 'rearrange', 'differentiate', 'unknown']);
+const VALID_KINDS = new Set(['math_step', 'text_paragraph', 'code_block', 'equation', 'diagram_note']);
+
+/**
+ * Safely normalizes minor AI formatting quirks (0-1000 bounding boxes, 0-100
+ * confidence scores, slightly off enum labels, blank normalizedExpression)
+ * before Zod validation so valid readings never get rejected as "unexpected format".
+ */
+function normalizeExtractionJson(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const obj = raw as Record<string, unknown>;
+  const rawProblem = (obj.problem && typeof obj.problem === 'object'
+    ? obj.problem
+    : {}) as Record<string, unknown>;
+
+  const problemText =
+    typeof rawProblem.originalText === 'string' && rawProblem.originalText.trim()
+      ? rawProblem.originalText.trim()
+      : 'Submitted question';
+  const problemNorm =
+    typeof rawProblem.normalizedExpression === 'string' && rawProblem.normalizedExpression.trim()
+      ? rawProblem.normalizedExpression.trim()
+      : problemText;
+  const rawTask = typeof rawProblem.taskType === 'string' ? rawProblem.taskType.trim().toLowerCase() : '';
+
+  const rawSteps = Array.isArray(obj.steps) ? obj.steps : [];
+  const steps = rawSteps
+    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+    .map((s, idx) => {
+      const originalText =
+        typeof s.originalText === 'string'
+          ? s.originalText.trim()
+          : typeof s.text === 'string'
+          ? s.text.trim()
+          : '';
+      if (!originalText) return null;
+      const normalizedExpression =
+        typeof s.normalizedExpression === 'string' && s.normalizedExpression.trim()
+          ? s.normalizedExpression.trim()
+          : originalText;
+      const bb = (s.boundingBox && typeof s.boundingBox === 'object'
+        ? s.boundingBox
+        : {}) as Record<string, unknown>;
+      const rawKind = typeof s.kind === 'string' ? s.kind.trim().toLowerCase() : '';
+      return {
+        id: typeof s.id === 'string' && s.id.trim() ? s.id.trim() : `step-${idx + 1}`,
+        originalText,
+        normalizedExpression,
+        confidence: clampConfidence(s.confidence),
+        boundingBox: {
+          x: clamp01(bb.x, 0.08),
+          y: clamp01(bb.y, Math.min(0.92, 0.08 + idx * 0.06)),
+          width: clamp01(bb.width, 0.84),
+          height: clamp01(bb.height, 0.06),
+        },
+        kind: VALID_KINDS.has(rawKind) ? rawKind : 'math_step',
+        ambiguousSymbols: Array.isArray(s.ambiguousSymbols)
+          ? s.ambiguousSymbols.filter((x): x is string => typeof x === 'string')
+          : undefined,
+        note: typeof s.note === 'string' && s.note.trim() ? s.note.trim() : undefined,
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null);
+
+  const rawSubject = typeof obj.subject === 'string' ? obj.subject.trim().toLowerCase() : '';
+
+  return {
+    problem: {
+      originalText: problemText,
+      normalizedExpression: problemNorm,
+      variable: typeof rawProblem.variable === 'string' && rawProblem.variable.trim() ? rawProblem.variable.trim() : undefined,
+      taskType: VALID_TASKS.has(rawTask) ? rawTask : 'unknown',
+    },
+    steps,
+    subject: VALID_SUBJECTS.has(rawSubject) ? rawSubject : 'unknown',
+    needsStudentReview: Boolean(obj.needsStudentReview),
+    reviewReason: typeof obj.reviewReason === 'string' && obj.reviewReason.trim() ? obj.reviewReason.trim() : undefined,
+  };
+}
+
 export async function extractHandwritingFromImage(
   imageDataUrl: string,
   meta?: {
@@ -160,75 +262,97 @@ export async function extractHandwritingFromImage(
   const typeLabel = meta?.assessmentType ? getAssessmentTypeProfile(meta.assessmentType).label : 'Written work';
   const pageNum = meta?.pageNumber || 1;
 
-  let rawText = '';
-  try {
-    rawText = await runGeminiWithFallback({
-      systemInstruction: EXTRACTION_SYSTEM_PROMPT,
-      input: [
-        {
+  let lastErr: ExtractionError | null = null;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let rawText = '';
+    try {
+      rawText = await runGeminiWithFallback({
+        systemInstruction: EXTRACTION_SYSTEM_PROMPT,
+        input: [
+          {
+            type: 'text',
+            text: `Context: ${levelLabel} | ${subjectLabel} | ${typeLabel} | Page ${pageNum}. Transcribe verbatim without fixing mistakes.`,
+          },
+          {
+            type: 'image',
+            data: base64,
+            mime_type: mimeType as 'image/png' | 'image/jpeg' | 'image/webp',
+          },
+        ],
+        responseFormat: {
           type: 'text',
-          text: `Context: ${levelLabel} | ${subjectLabel} | ${typeLabel} | Page ${pageNum}. Transcribe verbatim without fixing mistakes.`,
+          mime_type: 'application/json',
+          schema: JSON_SCHEMA,
         },
-        {
-          type: 'image',
-          data: base64,
-          mime_type: mimeType as 'image/png' | 'image/jpeg' | 'image/webp',
-        },
-      ],
-      responseFormat: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: JSON_SCHEMA,
-      },
-      timeoutMs: 30_000,
-    });
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : 'Unable to read image right now.';
-    throw new ExtractionError(
-      `Could not read page ${pageNum} right now: ${detail}`,
+        timeoutMs: 30_000,
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Unable to read image right now.';
+      lastErr = new ExtractionError(
+        `Could not read page ${pageNum} right now: ${detail}`,
+        502,
+        'EXTRACTION_ERROR'
+      );
+      continue;
+    }
+
+    if (!rawText.trim()) {
+      lastErr = new ExtractionError(
+        `The handwriting reader returned an empty response for page ${pageNum}. Please retry with a clearer photo.`,
+        502,
+        'EMPTY_AI_RESPONSE'
+      );
+      continue;
+    }
+
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(stripJsonFences(rawText));
+    } catch {
+      lastErr = new ExtractionError(
+        `The handwriting reader returned malformed JSON for page ${pageNum}. Please retry or transcribe manually.`,
+        502,
+        'INVALID_AI_JSON'
+      );
+      continue;
+    }
+
+    const normalized = normalizeExtractionJson(parsedJson);
+    const validated = ExtractedProblemSchema.safeParse(normalized);
+    if (!validated.success) {
+      console.warn(
+        `[extractor] page ${pageNum} validation failed (attempt ${attempt + 1}):`,
+        validated.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')
+      );
+      lastErr = new ExtractionError(
+        `The handwriting reader returned an unexpected format for page ${pageNum}. Please retry with a clearer photo.`,
+        502,
+        'SCHEMA_VALIDATION_FAILED'
+      );
+      continue;
+    }
+
+    const hasUncertainStep = validated.data.steps.some((step) => step.confidence < 0.72);
+    return {
+      ...validated.data,
+      steps: validated.data.steps.map((s, idx) => ({
+        ...s,
+        id: `p${pageNum}-s${idx + 1}`,
+        pageNumber: pageNum,
+      })),
+      needsStudentReview: validated.data.needsStudentReview || hasUncertainStep,
+    };
+  }
+
+  throw (
+    lastErr ||
+    new ExtractionError(
+      `Could not read page ${pageNum} right now. Please retry with a clearer photo.`,
       502,
       'EXTRACTION_ERROR'
-    );
-  }
-
-  if (!rawText.trim()) {
-    throw new ExtractionError(
-      `Gemini returned an empty response for page ${pageNum}. Try a clearer photo or enter text manually.`,
-      502,
-      'EMPTY_AI_RESPONSE'
-    );
-  }
-
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(stripJsonFences(rawText));
-  } catch {
-    throw new ExtractionError(
-      `The handwriting reader returned malformed JSON for page ${pageNum}. Please retry or transcribe manually.`,
-      502,
-      'INVALID_AI_JSON'
-    );
-  }
-
-  const validated = ExtractedProblemSchema.safeParse(parsedJson);
-  if (!validated.success) {
-    throw new ExtractionError(
-      `The handwriting reader returned an unexpected format for page ${pageNum}. Please retry with a clearer photo.`,
-      502,
-      'SCHEMA_VALIDATION_FAILED'
-    );
-  }
-
-  const hasUncertainStep = validated.data.steps.some((step) => step.confidence < 0.72);
-  return {
-    ...validated.data,
-    steps: validated.data.steps.map((s, idx) => ({
-      ...s,
-      id: `p${pageNum}-s${idx + 1}`,
-      pageNumber: pageNum,
-    })),
-    needsStudentReview: validated.data.needsStudentReview || hasUncertainStep,
-  };
+    )
+  );
 }
 
 /**

@@ -710,6 +710,7 @@ export default function App() {
             onChangeItems={setItems}
             onChangeRubric={setRubric}
             onEvaluate={() => void handleEvaluate()}
+            onRetryExtraction={pages.length > 0 ? () => void handleConfirmAllPages() : undefined}
             onBack={() => (pages.length > 0 ? setView('scan') : setView('setup'))}
           />
         )}
