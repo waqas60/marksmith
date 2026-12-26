@@ -1,9 +1,9 @@
-import type { SavedSession } from '../types';
+import type { SavedSubmission } from '../types';
 
-const STORAGE_KEY = 'marksmith_sessions_v1';
-const MAX_SESSIONS = 12;
+const STORAGE_KEY = 'marksmith_submissions_v2';
+const MAX_ITEMS = 12;
 
-export function loadSavedSessions(): SavedSession[] {
+export function loadSavedSubmissions(): SavedSubmission[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
@@ -14,20 +14,19 @@ export function loadSavedSessions(): SavedSession[] {
   }
 }
 
-export function saveSessionLocally(session: SavedSession): SavedSession[] {
-  const current = loadSavedSessions().filter((s) => s.id !== session.id);
-  // Keep lightweight record (never persist large raw audio or excess images)
-  const next = [session, ...current].slice(0, MAX_SESSIONS);
+export function saveSubmissionLocally(sub: SavedSubmission): SavedSubmission[] {
+  const current = loadSavedSubmissions().filter((s) => s.id !== sub.id);
+  const next = [sub, ...current].slice(0, MAX_ITEMS);
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
-    // Gracefully ignore storage quota issues
+    // Gracefully skip if quota exceeded
   }
   return next;
 }
 
-export function deleteSavedSession(id: string): SavedSession[] {
-  const next = loadSavedSessions().filter((s) => s.id !== id);
+export function deleteSavedSubmission(id: string): SavedSubmission[] {
+  const next = loadSavedSubmissions().filter((s) => s.id !== id);
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {

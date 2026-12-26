@@ -1,25 +1,22 @@
 import type {
+  AcademicAssessmentResult,
+  AcademicCatalog,
+  AcademicLevelId,
+  AssessmentRubric,
+  AssessmentTypeId,
   CorrectionVerification,
-  ExtractedProblem,
-  MarkingResult,
-  ProblemInfo,
-  SampleSheet,
+  ExtractedItem,
   ServerCapabilities,
-  StepInput,
+  SubjectId,
   TutorHintResponse,
   TutorSessionResponse,
+  WrittenRevisionVerification,
 } from '../types';
-
-export interface ApiError {
-  error: string;
-  code?: string;
-}
 
 async function handleJson<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = data as ApiError;
-    throw new Error(err.error || `Request failed (${res.status})`);
+    throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
   }
   return data as T;
 }
@@ -29,60 +26,124 @@ export async function fetchHealth(): Promise<{
   capabilities: ServerCapabilities;
   disclosure: string;
 }> {
-  const res = await fetch('/api/health');
-  return handleJson(res);
+  return handleJson(await fetch('/api/health'));
 }
 
-export async function fetchSamples(): Promise<SampleSheet[]> {
-  const res = await fetch('/api/samples');
-  const data = await handleJson<{ samples: SampleSheet[] }>(res);
-  return data.samples;
+export async function fetchCatalog(): Promise<AcademicCatalog> {
+  return handleJson(await fetch('/api/catalog'));
 }
 
-export async function extractHandwriting(imageDataUrl: string): Promise<ExtractedProblem> {
-  const res = await fetch('/api/scan/extract', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ imageDataUrl }),
-  });
-  const data = await handleJson<{ extraction: ExtractedProblem }>(res);
+export async function proposeRubric(payload: {
+  academicLevel: AcademicLevelId;
+  subject: SubjectId;
+  assessmentType: AssessmentTypeId;
+  questionText?: string;
+  officialRubricText?: string;
+}): Promise<AssessmentRubric> {
+  const data = await handleJson<{ rubric: AssessmentRubric }>(
+    await fetch('/api/rubric/propose', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  );
+  return data.rubric;
+}
+
+export async function extractPages(payload: {
+  pages: Array<{ id: string; pageNumber: number; imageDataUrl: string }>;
+  academicLevel: AcademicLevelId;
+  subject: SubjectId;
+  assessmentType: AssessmentTypeId;
+  questionText?: string;
+}): Promise<{
+  questionText: string;
+  items: ExtractedItem[];
+  needsStudentReview: boolean;
+  reviewReason?: string;
+  pageSummaries: Array<{ pageNumber: number; itemCount: number; needsReview: boolean }>;
+}> {
+  const data = await handleJson<{
+    extraction: {
+      questionText: string;
+      items: ExtractedItem[];
+      needsStudentReview: boolean;
+      reviewReason?: string;
+      pageSummaries: Array<{ pageNumber: number; itemCount: number; needsReview: boolean }>;
+    };
+  }>(
+    await fetch('/api/scan/extract-pages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  );
   return data.extraction;
 }
 
-export async function markWorking(
-  problem: ProblemInfo,
-  steps: StepInput[],
-  subject?: string
-): Promise<MarkingResult> {
-  const res = await fetch('/api/solution/mark', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ problem, steps, subject }),
-  });
-  const data = await handleJson<{ result: MarkingResult }>(res);
-  return data.result;
+export async function evaluateSubmission(payload: {
+  academicLevel: AcademicLevelId;
+  subject: SubjectId;
+  assessmentType: AssessmentTypeId;
+  questionText: string;
+  problemExpression?: string;
+  officialRubricText?: string;
+  rubric?: AssessmentRubric;
+  items: ExtractedItem[];
+}): Promise<AcademicAssessmentResult> {
+  const data = await handleJson<{ assessment: AcademicAssessmentResult }>(
+    await fetch('/api/assessment/evaluate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  );
+  return data.assessment;
 }
 
-export async function checkCorrection(payload: {
-  problem: ProblemInfo;
+export async function checkMathCorrection(payload: {
+  problem: { originalText: string; normalizedExpression: string };
   previousVerifiedExpression: string;
   originalIncorrectExpression: string;
   proposedExpression: string;
   stepId: string;
-  subject?: string;
 }): Promise<CorrectionVerification> {
-  const res = await fetch('/api/solution/correct', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await handleJson<{ verification: CorrectionVerification }>(res);
+  const data = await handleJson<{ verification: CorrectionVerification }>(
+    await fetch('/api/solution/correct', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  );
+  return data.verification;
+}
+
+export async function checkWrittenRevision(payload: {
+  academicLevel: AcademicLevelId;
+  subject: SubjectId;
+  assessmentType: AssessmentTypeId;
+  questionText: string;
+  criterionLabel: string;
+  originalText: string;
+  revisedText: string;
+  previousIssue: string;
+}): Promise<WrittenRevisionVerification> {
+  const data = await handleJson<{ verification: WrittenRevisionVerification }>(
+    await fetch('/api/assessment/correct-written', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  );
   return data.verification;
 }
 
 export async function startTutorSession(payload: {
   consentAccepted: boolean;
   mode: 'voice' | 'text';
+  language: 'urdu' | 'english';
+  academicLevel?: AcademicLevelId;
+  subjectLabel?: string;
   problemText: string;
   verifiedSteps: string[];
   incorrectStep: string;
@@ -90,16 +151,20 @@ export async function startTutorSession(payload: {
   correctionDirection: string;
   errorType?: string;
 }): Promise<TutorSessionResponse> {
-  const res = await fetch('/api/tutor/session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await handleJson<{ session: TutorSessionResponse }>(res);
+  const data = await handleJson<{ session: TutorSessionResponse }>(
+    await fetch('/api/tutor/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  );
   return data.session;
 }
 
 export async function requestTutorHint(payload: {
+  language: 'urdu' | 'english';
+  academicLevel?: AcademicLevelId;
+  subjectLabel?: string;
   problemText: string;
   verifiedSteps: string[];
   incorrectStep: string;
@@ -110,11 +175,12 @@ export async function requestTutorHint(payload: {
   turnNumber: number;
   history?: Array<{ role: 'tutor' | 'student'; text: string }>;
 }): Promise<TutorHintResponse> {
-  const res = await fetch('/api/tutor/hint', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await handleJson<{ hint: TutorHintResponse }>(res);
+  const data = await handleJson<{ hint: TutorHintResponse }>(
+    await fetch('/api/tutor/hint', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  );
   return data.hint;
 }
