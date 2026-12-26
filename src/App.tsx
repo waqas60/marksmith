@@ -1,503 +1,589 @@
 import { useEffect, useState } from 'react';
-import { Camera, Upload, Trash2 } from 'lucide-react';
 import {
-  extractHandwriting,
+  ArrowRight,
+  Layers,
+  ShieldCheck,
+  BookOpenCheck,
+  Trash2,
+  Check,
+} from 'lucide-react';
+import {
+  evaluateSubmission,
+  extractPages,
+  fetchCatalog,
   fetchHealth,
-  fetchSamples,
-  markWorking,
+  proposeRubric,
 } from './lib/api';
 import {
-  deleteSavedSession,
-  loadSavedSessions,
-  saveSessionLocally,
+  deleteSavedSubmission,
+  loadSavedSubmissions,
+  saveSubmissionLocally,
 } from './lib/storage';
-import { LOCAL_SAMPLE_SHEETS } from './data/samples';
 import type {
-  AppliedCorrection,
-  CorrectionVerification,
-  MarkingResult,
-  ProblemInfo,
-  SampleSheet,
-  SavedSession,
+  AcademicAssessmentResult,
+  AcademicCatalog,
+  AcademicLevelId,
+  AppliedRevision,
+  AssessmentRubric,
+  AssessmentTypeId,
+  CapturedPage,
+  ExtractedItem,
+  SavedSubmission,
   ServerCapabilities,
-  StepInput,
+  SubjectId,
 } from './types';
-import { Header } from './components/Header';
-import { CurvedMarginArrow } from './components/HandDrawn';
-import { MarkedPaperDemo } from './components/MarkedPaperDemo';
-import { PaperScanner } from './components/PaperScanner';
-import { TranscriptionReview } from './components/TranscriptionReview';
-import { MarkedPaperWorkspace } from './components/MarkedPaperWorkspace';
+import { StudioHeader } from './components/StudioHeader';
+import { HeroComposition } from './components/HeroComposition';
+import { SubmissionSetup } from './components/SubmissionSetup';
+import { MultiPageScanner } from './components/MultiPageScanner';
+import { AssessmentReview } from './components/AssessmentReview';
+import { AcademicWorkspace } from './components/AcademicWorkspace';
+import { MarksmithLogo } from './components/MarksmithLogo';
 
-type ActiveView = 'home' | 'scan' | 'review' | 'mark';
+type View = 'home' | 'setup' | 'scan' | 'review' | 'workspace';
+
+const FALLBACK_CATALOG: AcademicCatalog = {
+  levels: [
+    {
+      id: 'school',
+      label: 'School',
+      shortLabel: 'School',
+      audience: 'Grades 6–10 / O-Level / Matriculation',
+      depthStandard: 'Clear definitions, foundational concepts, accurate basic calculations, and straightforward explanations.',
+      terminologyExpectation: 'Use accurate core vocabulary.',
+      reasoningExpectation: 'Show each main step clearly.',
+      minimumRecommendedWords: 20,
+      evaluationChecklist: [],
+    },
+    {
+      id: 'college',
+      label: 'College / Intermediate',
+      shortLabel: 'College',
+      audience: 'FSc / A-Level / Higher Secondary',
+      depthStandard: 'Structured answers, multi-step numerical work, formula selection, and clear conceptual linkage.',
+      terminologyExpectation: 'Use standard disciplinary terminology and SI units.',
+      reasoningExpectation: 'Justify why each formula or law applies.',
+      minimumRecommendedWords: 50,
+      evaluationChecklist: [],
+    },
+    {
+      id: 'undergraduate',
+      label: 'Undergraduate',
+      shortLabel: 'Undergrad',
+      audience: 'BS / BSc / BE / BA University Coursework',
+      depthStandard: 'Rigorous problem solving, formal proofs, algorithms, complexity, lab reasoning, and technical depth.',
+      terminologyExpectation: 'Use formal notation and explicit assumptions.',
+      reasoningExpectation: 'Connect transformations and claims to principles or evidence.',
+      minimumRecommendedWords: 90,
+      evaluationChecklist: [],
+    },
+    {
+      id: 'masters',
+      label: "Master's / Postgraduate",
+      shortLabel: "Master's",
+      audience: 'MS / MPhil / MSc / Graduate Research & Seminars',
+      depthStandard: 'Methodological justification, critical evaluation, explicit assumptions, limitations, and evidence-based synthesis.',
+      terminologyExpectation: 'Graduate-level precision and nuance.',
+      reasoningExpectation: 'Critically evaluate trade-offs, limitations, and uncertainty.',
+      minimumRecommendedWords: 140,
+      evaluationChecklist: [],
+    },
+  ],
+  subjects: [
+    { id: 'mathematics', label: 'Mathematics', domain: 'math_engineering', verificationMode: 'hybrid_deterministic', domainFocus: 'Symbolic equivalence, transformations, proofs, and assumptions.', coreChecks: ['Algebraic equivalence', 'Formula & sign accuracy', 'Assumptions', 'Logical rigor'], honestyNote: 'Hybrid deterministic + rubric review.', requiresUnitsHint: false, supportsMathEngine: true },
+    { id: 'physics', label: 'Physics', domain: 'physical_sciences', verificationMode: 'hybrid_deterministic', domainFocus: 'Laws, units, derivations, and interpretation.', coreChecks: ['Governing laws', 'Algebraic steps', 'Units', 'Assumptions'], honestyNote: 'Hybrid deterministic + rubric review.', requiresUnitsHint: true, supportsMathEngine: true },
+    { id: 'chemistry', label: 'Chemistry', domain: 'physical_sciences', verificationMode: 'hybrid_deterministic', domainFocus: 'Stoichiometry, equations, units, and mechanisms.', coreChecks: ['Balanced equations', 'Calculations', 'Units', 'Reaction conditions'], honestyNote: 'Hybrid deterministic + rubric review.', requiresUnitsHint: true, supportsMathEngine: true },
+    { id: 'biology', label: 'Biology', domain: 'life_sciences', verificationMode: 'rubric_evidence', domainFocus: 'Terminology, processes, and structure–function links.', coreChecks: ['Terminology', 'Mechanisms', 'Relationships', 'Completeness'], honestyNote: 'Rubric & evidence based.', requiresUnitsHint: false, supportsMathEngine: false },
+    { id: 'computer_science', label: 'Computer Science', domain: 'computing', verificationMode: 'rubric_evidence', domainFocus: 'Algorithms, logic, edge cases, and complexity.', coreChecks: ['Algorithm logic', 'Edge cases', 'Complexity', 'Code clarity'], honestyNote: 'Rubric & evidence based.', requiresUnitsHint: false, supportsMathEngine: false },
+    { id: 'electrical_engineering', label: 'Electrical Engineering', domain: 'math_engineering', verificationMode: 'hybrid_deterministic', domainFocus: 'Circuit laws, transforms, units, and design assumptions.', coreChecks: ['Circuit laws', 'Sign conventions', 'Units', 'Assumptions'], honestyNote: 'Hybrid deterministic + rubric review.', requiresUnitsHint: true, supportsMathEngine: true },
+    { id: 'mechanical_engineering', label: 'Mechanical Engineering', domain: 'math_engineering', verificationMode: 'hybrid_deterministic', domainFocus: 'Conservation equations, units, boundary conditions.', coreChecks: ['Governing equations', 'Units', 'Boundary conditions', 'Derivations'], honestyNote: 'Hybrid deterministic + rubric review.', requiresUnitsHint: true, supportsMathEngine: true },
+    { id: 'statistics', label: 'Statistics', domain: 'quant_social', verificationMode: 'hybrid_deterministic', domainFocus: 'Tests, calculations, assumptions, and interpretation.', coreChecks: ['Test selection', 'Calculations', 'Assumptions', 'Interpretation'], honestyNote: 'Hybrid deterministic + rubric review.', requiresUnitsHint: false, supportsMathEngine: true },
+    { id: 'economics', label: 'Economics', domain: 'quant_social', verificationMode: 'hybrid_deterministic', domainFocus: 'Models, elasticities, assumptions, and policy analysis.', coreChecks: ['Model accuracy', 'Calculations', 'Assumptions', 'Analytical conclusion'], honestyNote: 'Hybrid deterministic + rubric review.', requiresUnitsHint: false, supportsMathEngine: true },
+    { id: 'english', label: 'English', domain: 'language', verificationMode: 'rubric_evidence', domainFocus: 'Comprehension, argument, grammar, and expression.', coreChecks: ['Prompt alignment', 'Argument', 'Evidence', 'Grammar & clarity'], honestyNote: 'Rubric & evidence based.', requiresUnitsHint: false, supportsMathEngine: false },
+    { id: 'pakistan_studies', label: 'Pakistan Studies', domain: 'humanities', verificationMode: 'rubric_evidence', domainFocus: 'Historical/civic accuracy, evidence, and analysis.', coreChecks: ['Relevance', 'Accuracy', 'Evidence', 'Cause & effect'], honestyNote: 'Rubric & evidence based.', requiresUnitsHint: false, supportsMathEngine: false },
+    { id: 'islamiat', label: 'Islamiat', domain: 'humanities', verificationMode: 'rubric_evidence', domainFocus: 'Clarity, context, accurate framing, and structure.', coreChecks: ['Relevance', 'Contextual framing', 'Explanation', 'Careful references'], honestyNote: 'Rubric & evidence based; citations never fabricated.', requiresUnitsHint: false, supportsMathEngine: false },
+    { id: 'history', label: 'History', domain: 'humanities', verificationMode: 'rubric_evidence', domainFocus: 'Accuracy, chronology, evidence, and critical synthesis.', coreChecks: ['Prompt focus', 'Chronology', 'Evidence', 'Causal analysis'], honestyNote: 'Rubric & evidence based.', requiresUnitsHint: false, supportsMathEngine: false },
+    { id: 'other', label: 'Other Subjects', domain: 'general', verificationMode: 'rubric_evidence', domainFocus: 'Alignment, accuracy, evidence, and academic depth.', coreChecks: ['Prompt alignment', 'Clarity', 'Reasoning', 'Conclusion'], honestyNote: 'Uses proposed or instructor-supplied rubric.', requiresUnitsHint: false, supportsMathEngine: false },
+  ],
+  assessmentTypes: [
+    { id: 'mathematical_solution', label: 'Mathematical solution', structureExpectation: 'Ordered symbolic steps.', recommendedFor: [], defaultCriteriaFocus: [] },
+    { id: 'numerical_problem', label: 'Numerical problem', structureExpectation: 'Given data, formula, substitution, units.', recommendedFor: [], defaultCriteriaFocus: [] },
+    { id: 'conceptual_explanation', label: 'Conceptual explanation', structureExpectation: 'Principle, mechanism, example.', recommendedFor: [], defaultCriteriaFocus: [] },
+    { id: 'short_answer', label: 'Short answer', structureExpectation: 'Focused and concise response.', recommendedFor: [], defaultCriteriaFocus: [] },
+    { id: 'long_written_answer', label: 'Long written answer', structureExpectation: 'Structured argument and conclusion.', recommendedFor: [], defaultCriteriaFocus: [] },
+    { id: 'proof_derivation', label: 'Proof / derivation', structureExpectation: 'Assumptions and deductive steps.', recommendedFor: [], defaultCriteriaFocus: [] },
+    { id: 'programming_pseudocode', label: 'Programming / pseudocode', structureExpectation: 'Logic, edge cases, complexity.', recommendedFor: [], defaultCriteriaFocus: [] },
+    { id: 'technical_report', label: 'Technical report', structureExpectation: 'Method, analysis, limitations.', recommendedFor: [], defaultCriteriaFocus: [] },
+    { id: 'analytical_critical', label: 'Analytical / critical answer', structureExpectation: 'Evidence evaluation and synthesis.', recommendedFor: [], defaultCriteriaFocus: [] },
+    { id: 'laboratory_report', label: 'Laboratory report', structureExpectation: 'Data, units, error analysis, conclusion.', recommendedFor: [], defaultCriteriaFocus: [] },
+  ],
+};
 
 const DEFAULT_DISCLOSURE =
-  'Before enabling live microphone audio with NEU urdu-realtime-1: NEU’s free beta may record conversations, and its team may review recordings and transcripts according to NEU’s published terms. Marksmith does not store raw audio on its servers. You can always use the typed Urdu tutor instead.';
+  'Before enabling live microphone audio with NEU urdu-realtime-1: NEU’s free beta may record conversations, and its team may review recordings and transcripts according to NEU’s published terms. Marksmith does not store raw audio on its servers. Typed Urdu and English tutoring are always available.';
 
 export default function App() {
-  const [view, setView] = useState<ActiveView>('home');
-  const [samples, setSamples] = useState<SampleSheet[]>(LOCAL_SAMPLE_SHEETS);
-  const [savedSessions, setSavedSessions] = useState<SavedSession[]>([]);
+  const [view, setView] = useState<View>('home');
+  const [catalog, setCatalog] = useState<AcademicCatalog>(FALLBACK_CATALOG);
   const [capabilities, setCapabilities] = useState<ServerCapabilities | null>(null);
-  const [disclosure, setDisclosure] = useState<string>(DEFAULT_DISCLOSURE);
+  const [disclosure, setDisclosure] = useState(DEFAULT_DISCLOSURE);
+  const [saved, setSaved] = useState<SavedSubmission[]>([]);
 
-  // Active workflow state
-  const [currentSessionId, setCurrentSessionId] = useState<string>('');
-  const [isSampleSession, setIsSampleSession] = useState<boolean>(false);
-  const [croppedImageUrl, setCroppedImageUrl] = useState<string | null>(null);
-  const [problem, setProblem] = useState<ProblemInfo>({
-    originalText: '',
-    normalizedExpression: '',
+  // Active submission state
+  const [submissionId, setSubmissionId] = useState('');
+  const [academicLevel, setAcademicLevel] = useState<AcademicLevelId>('undergraduate');
+  const [subject, setSubject] = useState<SubjectId>('mathematics');
+  const [assessmentType, setAssessmentType] = useState<AssessmentTypeId>('proof_derivation');
+  const [questionText, setQuestionText] = useState('');
+  const [officialRubricText, setOfficialRubricText] = useState('');
+
+  const [pages, setPages] = useState<CapturedPage[]>([]);
+  const [items, setItems] = useState<ExtractedItem[]>([]);
+  const [rubric, setRubric] = useState<AssessmentRubric>({
+    source: 'ai_generated',
+    title: 'Proposed Assessment Framework',
+    notice: 'AI-generated proposed framework — review before relying on it.',
+    criteria: [],
   });
-  const [steps, setSteps] = useState<StepInput[]>([]);
-  const [subject, setSubject] = useState<string | undefined>(undefined);
-  const [needsReview, setNeedsReview] = useState<boolean>(false);
+  const [needsReview, setNeedsReview] = useState(false);
   const [reviewReason, setReviewReason] = useState<string | undefined>(undefined);
   const [extractionError, setExtractionError] = useState<string | null>(null);
-  const [isExtracting, setIsExtracting] = useState<boolean>(false);
-  const [isMarking, setIsMarking] = useState<boolean>(false);
-  const [markingResult, setMarkingResult] = useState<MarkingResult | null>(null);
-  const [appliedCorrections, setAppliedCorrections] = useState<AppliedCorrection[]>([]);
-  const [quickError, setQuickError] = useState<string | null>(null);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [isEvaluating, setIsEvaluating] = useState(false);
+  const [assessment, setAssessment] = useState<AcademicAssessmentResult | null>(null);
+  const [appliedRevisions, setAppliedRevisions] = useState<AppliedRevision[]>([]);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   useEffect(() => {
-    setSavedSessions(loadSavedSessions());
+    setSaved(loadSavedSubmissions());
     fetchHealth()
       .then((h) => {
         setCapabilities(h.capabilities);
         if (h.disclosure) setDisclosure(h.disclosure);
       })
       .catch(() => {});
-    fetchSamples()
-      .then((list) => {
-        if (Array.isArray(list) && list.length > 0) setSamples(list);
+    fetchCatalog()
+      .then((c) => {
+        if (c.levels?.length) setCatalog(c);
       })
       .catch(() => {});
   }, []);
 
-  const persistSession = (
-    id: string,
-    prob: ProblemInfo,
-    stepList: StepInput[],
-    result: MarkingResult,
-    corrections: AppliedCorrection[],
-    isSample: boolean
-  ) => {
-    const unresolved = result.steps.filter(
-      (s) => s.verdict === 'incorrect' && !corrections.some((c) => c.stepId === s.id)
-    ).length;
-    const session: SavedSession = {
-      id,
-      title: prob.originalText,
-      createdAt: new Date().toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-      }),
-      status:
-        unresolved > 0
-          ? 'in_progress'
-          : result.summary.uncertainSteps > 0
-          ? 'needs_review'
-          : 'corrected',
-      summaryLine: result.summary.summaryLine,
-      correctionsCount: corrections.length,
-      isSample,
-      problem: prob,
-      steps: stepList,
-      result,
-      appliedCorrections: corrections,
-    };
-    setSavedSessions(saveSessionLocally(session));
-  };
-
-  const handleGoHome = () => {
-    setView('home');
-    setQuickError(null);
+  const resetAndStartSetup = () => {
+    setSubmissionId(`sub-${Date.now()}`);
+    setPages([]);
+    setItems([]);
+    setExtractionError(null);
+    setErrorBanner(null);
+    setAssessment(null);
+    setAppliedRevisions([]);
+    setView('setup');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleStartScan = () => {
-    setCroppedImageUrl(null);
-    setExtractionError(null);
-    setQuickError(null);
-    setIsSampleSession(false);
-    setCurrentSessionId(`sheet-${Date.now()}`);
-    setView('scan');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleSkipToManualEntry = () => {
-    setCroppedImageUrl(null);
-    setExtractionError(null);
-    setIsSampleSession(false);
-    setCurrentSessionId(`manual-${Date.now()}`);
-    setProblem({
-      originalText: '',
-      normalizedExpression: '',
-      taskType: 'unknown',
+  const loadProposedRubric = async () => {
+    const r = await proposeRubric({
+      academicLevel,
+      subject,
+      assessmentType,
+      questionText,
+      officialRubricText,
     });
-    setSteps([
-      { id: 'step-1', originalText: '', normalizedExpression: '', confidence: 1 },
-      { id: 'step-2', originalText: '', normalizedExpression: '', confidence: 1 },
-    ]);
+    setRubric(r);
+    return r;
+  };
+
+  const handleContinueManual = async () => {
+    setErrorBanner(null);
+    setPages([]);
+    setExtractionError(null);
     setNeedsReview(false);
     setReviewReason(undefined);
+    try {
+      await loadProposedRubric();
+    } catch {
+      // Fallback handled on evaluate
+    }
+    setItems([
+      {
+        id: 'item-1',
+        pageNumber: 1,
+        originalText: '',
+        normalizedExpression: '',
+        confidence: 1,
+        kind:
+          assessmentType === 'programming_pseudocode'
+            ? 'code_block'
+            : assessmentType === 'mathematical_solution' || assessmentType === 'numerical_problem'
+            ? 'math_step'
+            : 'text_paragraph',
+      },
+    ]);
     setView('review');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleConfirmPage = async (croppedDataUrl: string) => {
-    setCroppedImageUrl(croppedDataUrl);
+  const handleConfirmAllPages = async () => {
+    setErrorBanner(null);
     setExtractionError(null);
     setIsExtracting(true);
     setView('review');
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
     try {
-      const extracted = await extractHandwriting(croppedDataUrl);
-      setProblem(extracted.problem);
-      setSteps(extracted.steps);
-      setSubject(extracted.subject);
-      setNeedsReview(extracted.needsStudentReview);
-      setReviewReason(extracted.reviewReason);
+      await loadProposedRubric();
+      const res = await extractPages({
+        pages: pages.map((p) => ({
+          id: p.id,
+          pageNumber: p.pageNumber,
+          imageDataUrl: p.croppedDataUrl,
+        })),
+        academicLevel,
+        subject,
+        assessmentType,
+        questionText,
+      });
+      if (!questionText.trim() && res.questionText) setQuestionText(res.questionText);
+      setItems(res.items);
+      setNeedsReview(res.needsStudentReview);
+      setReviewReason(res.reviewReason);
     } catch (err) {
       setExtractionError(
         err instanceof Error
           ? err.message
-          : 'Could not read the page automatically. Enter your steps below to check them with our math engine.'
+          : 'Automatic extraction failed. You can transcribe your pages manually beside the images below.'
       );
-      setProblem({ originalText: '', normalizedExpression: '', taskType: 'unknown' });
-      setSteps([
-        { id: 'step-1', originalText: '', normalizedExpression: '', confidence: 1 },
-        { id: 'step-2', originalText: '', normalizedExpression: '', confidence: 1 },
-      ]);
       setNeedsReview(true);
+      if (items.length === 0) {
+        setItems(
+          pages.map((p, idx) => ({
+            id: `manual-p${p.pageNumber}-${idx + 1}`,
+            pageNumber: p.pageNumber,
+            originalText: '',
+            normalizedExpression: '',
+            confidence: 1,
+            kind: 'text_paragraph',
+          }))
+        );
+      }
     } finally {
       setIsExtracting(false);
     }
   };
 
-  const handleConfirmAndMark = async (confirmedProblem: ProblemInfo, confirmedSteps: StepInput[]) => {
-    setIsMarking(true);
-    setQuickError(null);
+  const handleEvaluate = async () => {
+    const cleaned = items
+      .filter((i) => i.originalText.trim().length > 0)
+      .map((i) => ({
+        ...i,
+        originalText: i.originalText.trim(),
+        normalizedExpression: (i.normalizedExpression || i.originalText).trim(),
+      }));
+    if (cleaned.length === 0) return;
+
+    setIsEvaluating(true);
+    setErrorBanner(null);
     try {
-      const result = await markWorking(confirmedProblem, confirmedSteps, subject);
-      setProblem(confirmedProblem);
-      setSteps(confirmedSteps);
-      setMarkingResult(result);
-      setAppliedCorrections([]);
-      const id = currentSessionId || `sheet-${Date.now()}`;
-      setCurrentSessionId(id);
-      persistSession(id, confirmedProblem, confirmedSteps, result, [], isSampleSession);
-      setView('mark');
+      const result = await evaluateSubmission({
+        academicLevel,
+        subject,
+        assessmentType,
+        questionText: questionText.trim(),
+        officialRubricText: officialRubricText.trim() || undefined,
+        rubric: rubric.criteria.length > 0 ? rubric : undefined,
+        items: cleaned,
+      });
+      setAssessment(result);
+      setAppliedRevisions([]);
+      const id = submissionId || `sub-${Date.now()}`;
+      setSubmissionId(id);
+      const entry: SavedSubmission = {
+        id,
+        title: questionText.trim(),
+        createdAt: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+        academicLevelLabel: result.academicLevel.label,
+        subjectLabel: result.subject.label,
+        assessmentTypeLabel: result.assessmentType.label,
+        pagesCount: Math.max(1, pages.length),
+        summaryLine: result.summary.summaryLine,
+        revisionsCount: 0,
+        assessment: result,
+        items: cleaned,
+        appliedRevisions: [],
+      };
+      setSaved(saveSubmissionLocally(entry));
+      setView('workspace');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setQuickError(err instanceof Error ? err.message : 'Unable to mark this working.');
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to evaluate submission.');
     } finally {
-      setIsMarking(false);
+      setIsEvaluating(false);
     }
   };
 
-  const handleTrySample = async (sample: SampleSheet) => {
-    setQuickError(null);
-    setCroppedImageUrl(null);
-    setIsSampleSession(true);
-    setSubject(sample.subject);
-    setProblem(sample.problem);
-    setSteps(sample.steps);
-    const id = `sample-${sample.id}-${Date.now()}`;
-    setCurrentSessionId(id);
-
-    try {
-      const result = await markWorking(sample.problem, sample.steps, sample.subject);
-      setMarkingResult(result);
-      setAppliedCorrections([]);
-      persistSession(id, sample.problem, sample.steps, result, [], true);
-      setView('mark');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) {
-      setQuickError(err instanceof Error ? err.message : 'Could not load sample sheet.');
+  const handleApplyRevision = (rev: AppliedRevision) => {
+    if (!assessment) return;
+    const next = [...appliedRevisions.filter((r) => r.findingId !== rev.findingId), rev];
+    setAppliedRevisions(next);
+    const updated = saved.find((s) => s.id === submissionId);
+    if (updated) {
+      setSaved(
+        saveSubmissionLocally({
+          ...updated,
+          revisionsCount: next.length,
+          appliedRevisions: next,
+        })
+      );
     }
   };
 
-  const handleOpenSavedSession = (s: SavedSession) => {
-    setCurrentSessionId(s.id);
-    setIsSampleSession(s.isSample);
-    setCroppedImageUrl(null);
-    setProblem(s.problem);
-    setSteps(s.steps);
-    setMarkingResult(s.result);
-    setAppliedCorrections(s.appliedCorrections);
-    setView('mark');
+  const handleOpenSaved = (s: SavedSubmission) => {
+    setSubmissionId(s.id);
+    setQuestionText(s.title);
+    setPages([]);
+    setItems(s.items);
+    setAssessment(s.assessment);
+    setAppliedRevisions(s.appliedRevisions);
+    setView('workspace');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleApplyCorrection = (
-    stepId: string,
-    originalExpr: string,
-    correctedExpr: string,
-    verification: CorrectionVerification
-  ) => {
-    if (!markingResult) return;
-    const nextCorrections: AppliedCorrection[] = [
-      ...appliedCorrections.filter((c) => c.stepId !== stepId),
-      {
-        stepId,
-        originalExpression: originalExpr,
-        correctedExpression: correctedExpr,
-        explanation: verification.explanation,
-        timestamp: Date.now(),
-      },
-    ];
-    setAppliedCorrections(nextCorrections);
-    persistSession(
-      currentSessionId,
-      problem,
-      steps,
-      markingResult,
-      nextCorrections,
-      isSampleSession
-    );
-  };
-
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[72rem] flex-col px-5 sm:px-8">
-      <Header
+    <div className="min-h-dvh flex flex-col">
+      <StudioHeader
         activeView={view}
-        onGoHome={handleGoHome}
-        onStartCheck={handleStartScan}
+        onGoHome={() => {
+          setView('home');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onStartMarking={resetAndStartSetup}
       />
 
-      <main className="flex-1 pb-20">
-        {quickError && (
-          <div className="mt-4 p-3.5 border border-pen/40 bg-pen/10 rounded text-[0.92rem] text-ink">
-            {quickError}
+      <main className="flex-1 px-5 sm:px-8">
+        {errorBanner && (
+          <div className="max-w-[76rem] mx-auto mt-4 p-3.5 rounded border border-red/40 bg-red/8 text-[0.9rem] text-ink">
+            {errorBanner}
           </div>
         )}
 
-        {/* HOME — Editorial storytelling layout matching the design reference */}
+        {/* LANDING PAGE — Original Marksmith Academic Marking Studio */}
         {view === 'home' && (
-          <>
-            {/* 1. HERO */}
-            <section className="pt-6 sm:pt-9">
-              <div className="relative">
-                <h1 className="display-heading relative text-[clamp(2.75rem,7.2vw,5.5rem)] leading-[0.95] text-ink">
-                  <span className="block">Think you solved it?</span>
-                  <span className="block mt-1">
-                    Let’s check{' '}
-                    <span className="relative inline-block">
-                      <span className="hero-swipe">your working.</span>
-                      {/* Desktop margin note + curved arrow (kept comfortably inside container) */}
-                      <span
-                        aria-hidden="true"
-                        className="hidden desk:inline-flex items-center gap-1.5 ml-3 align-middle whitespace-nowrap pointer-events-none"
-                      >
-                        <CurvedMarginArrow className="w-11 h-5 text-pen shrink-0 translate-y-1" />
-                        <span className="hand text-[1.7rem] text-pen -rotate-3 leading-[0.92] inline-block">
-                          step by
-                          <br />
-                          step
-                        </span>
-                      </span>
-                    </span>
-                  </span>
+          <div className="max-w-[78rem] mx-auto">
+            {/* 1. Asymmetric Academic Studio Hero */}
+            <section className="pt-10 sm:pt-16 pb-16 sm:pb-24 grid grid-cols-1 gap-10 sm:gap-12 desk:grid-cols-[minmax(0,0.92fr)_minmax(0,1.18fr)] items-center">
+              <div className="space-y-6 min-w-0">
+                <p className="mono text-[0.74rem] uppercase tracking-[0.14em] text-olive">
+                  School · College · Undergraduate · Master’s
+                </p>
+
+                <h1 className="editorial text-[clamp(2.65rem,5.4vw,4.35rem)] leading-[1.03] text-ink">
+                  Good answers deserve more than a score.
                 </h1>
 
-                {/* Mobile compact handwritten margin note */}
-                <p className="desk:hidden hand text-[1.45rem] text-pen -rotate-2 mt-2">
-                  step by step, not just the final number
+                <p className="text-[1.04rem] sm:text-[1.12rem] text-olive leading-[1.6] max-w-[33rem]">
+                  Bring your handwritten work. Discover what you understand, what you missed, and where your reasoning needs another look — from school science to postgraduate derivations.
                 </p>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={resetAndStartSetup}
+                    className="ms-btn-primary px-6 py-3.5 text-[0.98rem] w-full sm:w-auto"
+                  >
+                    Mark my work
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                  <a
+                    href="#how-it-works"
+                    className="ms-btn-secondary px-5 py-3.5 text-[0.95rem] w-full sm:w-auto"
+                  >
+                    Explore Marksmith
+                  </a>
+                </div>
+
+                <div className="pt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-[0.82rem] text-olive">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-green" /> Multi-page submissions
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-green" /> Evidence-linked feedback
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-green" /> Urdu & English tutor
+                  </span>
+                </div>
               </div>
 
-              <div className="mt-7 desk:mt-9 grid items-end gap-x-12 gap-y-7 desk:grid-cols-[minmax(0,1fr)_auto]">
-                <p className="max-w-[36rem] text-[1.08rem] sm:text-[1.2rem] leading-[1.52] text-ink/90">
-                  Capture your handwritten maths. Find the exact step where things went wrong.{' '}
-                  <strong className="font-semibold text-ink">
-                    Understand it and fix it with a teacher who explains in Urdu.
-                  </strong>
+              <HeroComposition />
+            </section>
+
+            {/* 2. How it works */}
+            <section id="how-it-works" className="py-16 sm:py-20 border-t border-border">
+              <div className="max-w-[44rem] mb-10">
+                <p className="mono text-[0.72rem] uppercase tracking-[0.12em] text-olive mb-2">
+                  The workflow
                 </p>
+                <h2 className="editorial text-[2rem] sm:text-[2.6rem] text-ink leading-[1.08]">
+                  One coherent academic marking studio.
+                </h2>
+              </div>
 
-                <div className="flex flex-col items-start gap-2.5">
-                  <div className="flex flex-wrap items-center gap-5 w-full sm:w-auto">
-                    <button
-                      type="button"
-                      onClick={handleStartScan}
-                      className="btn-ink px-6 py-4 text-[1.05rem] w-full sm:w-auto"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="w-3 h-3 rounded-full bg-pen shrink-0"
-                      />
-                      Check my working
-                    </button>
-
-                    <a
-                      href="#example"
-                      className="text-[1.05rem] font-semibold text-ink underline decoration-pen decoration-[2.5px] underline-offset-[6px] hover:opacity-80"
-                    >
-                      See an example
-                    </a>
+              <div className="grid gap-6 sm:grid-cols-2 desk:grid-cols-4">
+                {[
+                  {
+                    step: '01',
+                    title: 'Set level, subject & prompt',
+                    body: 'Choose School, College, Undergraduate, or Master’s alongside your subject, assessment type, question, and optional instructor rubric.',
+                  },
+                  {
+                    step: '02',
+                    title: 'Capture multiple pages',
+                    body: 'Photograph or upload ordered pages. Rotate, crop, reorder, or replace any page manually while keeping originals visible.',
+                  },
+                  {
+                    step: '03',
+                    title: 'Verify text & rubric',
+                    body: 'Inspect extracted equations, paragraphs, or code and review every criterion before marking begins. Uncertain lines stay flagged.',
+                  },
+                  {
+                    step: '04',
+                    title: 'Mark, understand & revise',
+                    body: 'Read inline annotations beside your actual pages, ask the Urdu or English tutor about one gap, and recheck your revision.',
+                  },
+                ].map((s) => (
+                  <div key={s.step} className="studio-panel p-5 space-y-2.5">
+                    <span className="mono text-[0.76rem] font-semibold text-red">{s.step}</span>
+                    <h3 className="font-bold text-[1rem] text-ink leading-snug">{s.title}</h3>
+                    <p className="text-[0.88rem] text-olive leading-relaxed">{s.body}</p>
                   </div>
-
-                  <p className="hand text-[1.45rem] text-pen -rotate-2 sm:ml-4">
-                    no sign-up. your paper stays central.
-                  </p>
-                </div>
+                ))}
               </div>
             </section>
 
-            {/* 2. REAL EXAMPLE OF MARKED WORK (Interactive) */}
-            <MarkedPaperDemo onOpenFullSample={() => void handleTrySample(samples[0])} />
-
-            {/* 3. BRING YOUR OWN SOLUTION + OR TRY A SAMPLE */}
-            <section
-              id="bring-your-own"
-              className="mt-20 sm:mt-24 grid gap-x-14 gap-y-16 desk:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start"
-            >
-              {/* Left: Bring your own handwritten solution */}
-              <div>
-                <h2 className="display-heading text-[2rem] sm:text-[2.6rem] leading-[1.05] text-ink">
-                  Bring your own handwritten solution
-                </h2>
-                <p className="text-soft mt-2.5 max-w-[34rem]">
-                  Photograph a notebook page or upload an image. Crop it cleanly, confirm the steps Marksmith reads, and get every line checked against symbolic math rules.
-                </p>
-
-                <div className="paper-sheet mt-6 p-6 sm:p-8">
-                  <div className="masking-tape" aria-hidden="true" />
-                  <p className="hand text-[1.6rem] text-pen mb-2">
-                    capture → read → verify → fix
+            {/* 3. What we mark (All 14 subjects with honest verification capabilities) */}
+            <section id="what-we-mark" className="py-16 sm:py-20 border-t border-border">
+              <div className="grid gap-10 desk:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)] items-start">
+                <div className="space-y-4">
+                  <p className="mono text-[0.72rem] uppercase tracking-[0.12em] text-olive">
+                    Subject coverage & honesty
                   </p>
-                  <p className="type text-[0.94rem] text-soft leading-relaxed mb-5">
-                    Initial supported maths: algebraic simplification, linear equations, basic quadratic equations, rearrangement, and basic differentiation.
+                  <h2 className="editorial text-[2rem] sm:text-[2.6rem] text-ink leading-[1.08]">
+                    Tailored evaluation across disciplines.
+                  </h2>
+                  <p className="text-olive text-[0.96rem] leading-relaxed">
+                    Every subject uses its own evaluation focus — units and conservation laws in engineering, edge cases and complexity in computer science, evidence and argument rigor in humanities. Where automatic certainty is not possible, Marksmith says so clearly.
                   </p>
-
-                  <div className="flex flex-col sm:flex-row gap-3">
-                    <button
-                      type="button"
-                      onClick={handleStartScan}
-                      className="btn-ink px-5 py-3 text-[0.98rem] flex-1"
-                    >
-                      <Camera className="w-4 h-4" />
-                      Scan or upload page
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSkipToManualEntry}
-                      className="btn-outline px-5 py-3 text-[0.96rem]"
-                    >
-                      <Upload className="w-4 h-4" />
-                      Type working instead
-                    </button>
+                  <div className="pt-2 space-y-2 text-[0.82rem]">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-green" />
+                      <span className="text-ink font-medium">Hybrid deterministic + rubric</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-olive" />
+                      <span className="text-ink font-medium">Rubric & evidence based (no false certainty)</span>
+                    </div>
                   </div>
-
-                  <p className="mt-4 text-[0.82rem] text-soft">
-                    {capabilities?.geminiHandwritingExtraction
-                      ? 'Gemini handwriting extraction is configured on the server.'
-                      : 'Tip: Set GEMINI_API_KEY in .env to enable automatic photo reading. Manual entry and all samples work right now.'}
-                  </p>
                 </div>
-              </div>
 
-              {/* Right: Try a sample */}
-              <div id="samples">
-                <h2 className="display-heading text-[2rem] sm:text-[2.6rem] leading-[1.05] text-ink">
-                  Or try a sample
-                </h2>
-                <p className="text-soft mt-2.5">
-                  Three real worksheets ready to mark, tutor in Urdu, and fix step by step. No API key needed.
-                </p>
-
-                <div className="mt-6 space-y-4">
-                  {samples.map((sample, idx) => (
-                    <article
-                      key={sample.id}
-                      className={`index-card p-5 flex flex-col gap-3 transition-transform hover:rotate-0 ${
-                        idx === 0
-                          ? 'desk:-rotate-[0.8deg]'
-                          : idx === 1
-                          ? 'desk:rotate-[0.9deg]'
-                          : 'desk:-rotate-[0.5deg]'
-                      }`}
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {catalog.subjects.map((sub) => (
+                    <div
+                      key={sub.id}
+                      className="p-4 rounded border border-border bg-surface flex flex-col gap-1.5"
                     >
-                      <div>
-                        <h3 className="display-heading text-[1.35rem] leading-tight text-ink">
-                          {sample.title}
-                        </h3>
-                        <p className="text-soft text-[0.92rem] mt-1">{sample.subtitle}</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-semibold text-[0.94rem] text-ink">{sub.label}</h3>
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            sub.verificationMode === 'hybrid_deterministic' ? 'bg-green' : 'bg-olive'
+                          }`}
+                          title={
+                            sub.verificationMode === 'hybrid_deterministic'
+                              ? 'Hybrid deterministic + rubric'
+                              : 'Rubric & evidence based'
+                          }
+                        />
                       </div>
-
-                      <div className="flex items-center justify-between gap-3 pt-1">
-                        <span className="hand text-[1.35rem] text-pen">{sample.tag}</span>
-                        <button
-                          type="button"
-                          onClick={() => void handleTrySample(sample)}
-                          className="btn-outline px-4 py-1.5 text-[0.88rem] shrink-0"
-                        >
-                          Try this one
-                        </button>
-                      </div>
-                    </article>
+                      <p className="text-[0.8rem] text-olive leading-snug">{sub.domainFocus}</p>
+                    </div>
                   ))}
                 </div>
               </div>
             </section>
 
-            {/* 4. RECENT LOCAL SESSIONS (Sticky notes) */}
-            {savedSessions.length > 0 && (
-              <section className="mt-20 sm:mt-24">
-                <h2 className="display-heading text-[1.9rem] sm:text-[2.3rem] text-ink">
-                  Your recent sheets
-                </h2>
-                <p className="text-soft mt-1.5">
-                  Kept privately in this browser only — no account required.
+            {/* 4. For students: Academic levels depth comparison */}
+            <section id="for-students" className="py-16 sm:py-20 border-t border-border">
+              <div className="max-w-[46rem] mb-10">
+                <p className="mono text-[0.72rem] uppercase tracking-[0.12em] text-olive mb-2">
+                  Depth adapts to your degree
                 </p>
+                <h2 className="editorial text-[2rem] sm:text-[2.6rem] text-ink leading-[1.08]">
+                  Not the same checklist for Grade 8 and an MPhil thesis.
+                </h2>
+              </div>
 
-                <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 desk:grid-cols-4 gap-4">
-                  {savedSessions.map((s, idx) => (
+              <div className="grid gap-4 sm:grid-cols-2 desk:grid-cols-4">
+                {catalog.levels.map((lvl) => (
+                  <article key={lvl.id} className="studio-sheet p-5 space-y-3">
+                    <div>
+                      <span className="mono text-[0.68rem] uppercase tracking-[0.09em] text-olive">
+                        {lvl.audience}
+                      </span>
+                      <h3 className="editorial text-[1.45rem] text-ink mt-1 leading-tight">
+                        {lvl.label}
+                      </h3>
+                    </div>
+                    <p className="text-[0.86rem] text-ink/85 leading-relaxed">
+                      {lvl.depthStandard}
+                    </p>
+                    <p className="text-[0.8rem] text-olive border-t border-border pt-2.5 leading-snug">
+                      {lvl.reasoningExpectation}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            </section>
+
+            {/* 5. Recent local submissions archive */}
+            {saved.length > 0 && (
+              <section className="py-14 border-t border-border space-y-5">
+                <div>
+                  <h2 className="editorial text-[1.8rem] text-ink">Your recent submissions</h2>
+                  <p className="text-[0.88rem] text-olive">
+                    Stored locally in this browser only. No account required.
+                  </p>
+                </div>
+
+                <div className="studio-panel divide-y divide-border overflow-hidden">
+                  {saved.map((s) => (
                     <div
                       key={s.id}
-                      className="sticky-note p-4 rounded-sm flex flex-col justify-between min-h-[9rem] relative"
-                      style={{
-                        transform: `rotate(${idx % 2 === 0 ? '-1.2deg' : '1.1deg'})`,
-                      }}
+                      className="p-4 flex flex-wrap items-center justify-between gap-4 hover:bg-paper/60 transition-colors"
                     >
                       <button
                         type="button"
-                        onClick={() => handleOpenSavedSession(s)}
-                        className="text-left bg-transparent border-0 p-0 cursor-pointer flex-1"
+                        onClick={() => handleOpenSaved(s)}
+                        className="text-left min-w-0 flex-1 bg-transparent border-0 p-0 cursor-pointer"
                       >
-                        <p className="font-bold text-ink text-[0.95rem] leading-snug line-clamp-2">
+                        <p className="font-semibold text-[0.94rem] text-ink truncate">
                           {s.title}
                         </p>
-                        <p
-                          className="hand text-[1.25rem] mt-2"
-                          style={{
-                            color:
-                              s.status === 'corrected'
-                                ? '#438569'
-                                : s.status === 'needs_review'
-                                ? '#9A6E16'
-                                : '#C94B45',
-                          }}
-                        >
-                          {s.status === 'corrected'
-                            ? 'corrected'
-                            : s.status === 'needs_review'
-                            ? 'needs review'
-                            : 'in progress'}
+                        <p className="mono text-[0.72rem] text-olive mt-0.5">
+                          {s.academicLevelLabel} · {s.subjectLabel} · {s.assessmentTypeLabel} · {s.pagesCount}p · {s.createdAt}
                         </p>
                       </button>
 
-                      <div className="flex items-center justify-between pt-2 text-[0.76rem] text-soft">
-                        <span>{s.createdAt}</span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-[0.8rem] text-olive hidden sm:inline">
+                          {s.revisionsCount > 0 ? `${s.revisionsCount} revised` : 'Reviewed'}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => setSavedSessions(deleteSavedSession(s.id))}
-                          aria-label={`Remove saved sheet ${s.title}`}
-                          className="hover:text-pen cursor-pointer"
+                          onClick={() => setSaved(deleteSavedSubmission(s.id))}
+                          aria-label={`Delete ${s.title}`}
+                          className="text-olive hover:text-red cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
@@ -506,138 +592,124 @@ export default function App() {
               </section>
             )}
 
-            {/* 5. WHAT MARKSMITH CHECKS & HOW IT WORKS */}
-            <section id="how-it-marks" className="mt-20 sm:mt-24">
-              <h2 className="display-heading text-[2rem] sm:text-[2.6rem] leading-[1.05] text-ink">
-                How Marksmith checks your work
-              </h2>
-              <p className="text-soft mt-2.5 max-w-[42rem]">
-                Anyone can copy a final answer. Real understanding comes from spotting the exact line where a sign, bracket, or rule slipped — and fixing it yourself.
-              </p>
-
-              <ol className="mt-9 grid gap-x-12 gap-y-8 desk:grid-cols-2">
-                {[
-                  {
-                    num: '1',
-                    title: 'Step-by-step reading with your approval',
-                    body: 'Gemini reads your handwritten question, steps, bounding boxes, and confidence. Anything blurry stays amber for you to edit before marking starts.',
-                  },
-                  {
-                    num: '2',
-                    title: 'Math checked by code, not guesswork',
-                    body: 'Every transformation is verified deterministically using symbolic mathematics (mathjs and nerdamer). Unsupported lines are marked Needs review instead of guessed wrong.',
-                  },
-                  {
-                    num: '3',
-                    title: 'The first-error principle',
-                    body: 'If you slip on step 2, Marksmith highlights step 2 first and marks later lines as dependent — just like a fair teacher marking your notebook.',
-                  },
-                  {
-                    num: '4',
-                    title: 'What mistakes get caught',
-                    body: 'Sign errors, missed distribution, bad cancellation, transposition errors, missing brackets, power rule mistakes, constant derivative errors, and division by zero.',
-                  },
-                  {
-                    num: '5',
-                    title: 'Guided Urdu correction loop',
-                    body: 'The Urdu teacher receives only the verified context for one mistake and asks focused questions instead of handing over the final answer. Your fix is rechecked by the math engine.',
-                  },
-                  {
-                    num: '6',
-                    title: 'Privacy & NEU voice disclosure',
-                    body: 'Marksmith stores no raw audio and requires no account. Before enabling live NEU urdu-realtime-1 beta voice, explicit consent is requested because the free beta may record and review conversations under NEU’s published terms. A typed Urdu tutor is always available.',
-                  },
-                ].map((item) => (
-                  <li key={item.num} className="flex items-start gap-4">
-                    <span className="hand text-[2.2rem] text-pen leading-none w-7 shrink-0 pt-0.5">
-                      {item.num}
+            {/* 6. Trust & Readiness CTA */}
+            <section className="py-16 border-t border-border">
+              <div className="studio-sheet p-7 sm:p-10 grid gap-8 desk:grid-cols-[minmax(0,1.2fr)_auto] items-center">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap gap-4 text-[0.82rem] text-olive">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-green" /> Evidence-traced claims
                     </span>
-                    <div>
-                      <h3 className="font-bold text-[1.06rem] text-ink leading-snug">
-                        {item.title}
-                      </h3>
-                      <p className="text-soft text-[0.95rem] mt-1 leading-relaxed">
-                        {item.body}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </section>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Layers className="w-4 h-4 text-olive" /> Official or labeled AI rubric
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <BookOpenCheck className="w-4 h-4 text-olive" /> Zero fabricated citations
+                    </span>
+                  </div>
+                  <h2 className="editorial text-[1.95rem] sm:text-[2.4rem] text-ink leading-[1.08]">
+                    Bring a real page from your notebook, lab, or seminar.
+                  </h2>
+                  <p className="text-[0.9rem] text-olive">
+                    {capabilities?.geminiHandwritingExtraction
+                      ? 'Gemini extraction and analysis are active on the server.'
+                      : 'Deterministic math checks, rubric planning, multi-page cropping, and typed Urdu/English tutoring work now. Add GEMINI_API_KEY in .env for automatic photo OCR and semantic depth.'}
+                  </p>
+                </div>
 
-            {/* 6. CLEAR FINAL CTA */}
-            <section className="mt-20 sm:mt-24 pt-10 border-t border-border flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-              <div>
-                <p className="hand text-[1.5rem] text-pen">ready when you are</p>
-                <h2 className="display-heading text-[2rem] sm:text-[2.6rem] leading-[1.05] text-ink">
-                  Your working. Marked with meaning.
-                </h2>
-              </div>
-              <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
-                  onClick={handleStartScan}
-                  className="btn-ink px-6 py-3.5 text-[1rem] w-full sm:w-auto"
+                  onClick={resetAndStartSetup}
+                  className="ms-btn-primary px-7 py-3.5 text-[1rem] shrink-0"
                 >
-                  Check my working
+                  Mark my work
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </section>
-          </>
+          </div>
         )}
 
-        {/* SCAN VIEW */}
-        {view === 'scan' && (
-          <PaperScanner
-            onConfirmPage={(cropped) => void handleConfirmPage(cropped)}
-            onCancel={handleGoHome}
-            onSkipToManualEntry={handleSkipToManualEntry}
+        {/* STEP 1: SETUP */}
+        {view === 'setup' && (
+          <SubmissionSetup
+            catalog={catalog}
+            academicLevel={academicLevel}
+            subject={subject}
+            assessmentType={assessmentType}
+            questionText={questionText}
+            officialRubricText={officialRubricText}
+            onChangeLevel={setAcademicLevel}
+            onChangeSubject={setSubject}
+            onChangeAssessmentType={setAssessmentType}
+            onChangeQuestion={setQuestionText}
+            onChangeOfficialRubric={setOfficialRubricText}
+            onContinueToPages={() => {
+              setView('scan');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onContinueManual={() => void handleContinueManual()}
+            onCancel={() => setView('home')}
           />
         )}
 
-        {/* TRANSCRIPTION REVIEW VIEW */}
+        {/* STEP 2: MULTI-PAGE SCANNER */}
+        {view === 'scan' && (
+          <MultiPageScanner
+            pages={pages}
+            onChangePages={setPages}
+            onConfirmAllPages={() => void handleConfirmAllPages()}
+            onSkipToManual={() => void handleContinueManual()}
+            onBack={() => setView('setup')}
+          />
+        )}
+
+        {/* STEP 3: REVIEW & RUBRIC */}
         {view === 'review' && (
-          <TranscriptionReview
-            imageDataUrl={croppedImageUrl}
-            initialProblem={problem}
-            initialSteps={steps}
+          <AssessmentReview
+            pages={pages}
+            questionText={questionText}
+            items={items}
+            rubric={rubric}
             needsReview={needsReview}
             reviewReason={reviewReason}
             extractionError={extractionError}
             isExtracting={isExtracting}
-            onConfirmAndMark={(p, s) => void handleConfirmAndMark(p, s)}
-            onBack={() => (croppedImageUrl ? setView('scan') : setView('home'))}
-            isMarking={isMarking}
+            isEvaluating={isEvaluating}
+            onChangeQuestion={setQuestionText}
+            onChangeItems={setItems}
+            onChangeRubric={setRubric}
+            onEvaluate={() => void handleEvaluate()}
+            onBack={() => (pages.length > 0 ? setView('scan') : setView('setup'))}
           />
         )}
 
-        {/* MARKED WORKSPACE VIEW */}
-        {view === 'mark' && markingResult && (
-          <MarkedPaperWorkspace
-            imageDataUrl={croppedImageUrl}
-            problem={problem}
-            result={markingResult}
-            appliedCorrections={appliedCorrections}
+        {/* STEP 4: 3-PART ACADEMIC MARKING WORKSPACE */}
+        {view === 'workspace' && assessment && (
+          <AcademicWorkspace
+            pages={pages}
+            assessment={assessment}
+            appliedRevisions={appliedRevisions}
             disclosureText={disclosure}
-            isSample={isSampleSession}
-            onApplyCorrection={handleApplyCorrection}
-            onEditTranscription={() => setView('review')}
-            onStartAnother={handleStartScan}
+            onApplyRevision={handleApplyRevision}
+            onEditSubmission={() => setView('review')}
+            onStartNew={resetAndStartSetup}
           />
         )}
       </main>
 
-      {/* RESTRAINED EDITORIAL FOOTER */}
-      <footer className="no-print border-t-2 border-dashed border-border py-8 text-[0.88rem] text-soft space-y-2">
-        <p>
-          Marksmith keeps session history in your browser only and never stores raw audio. Live voice tutoring is consent-gated for NEU’s experimental <code className="type text-[0.82rem]">urdu-realtime-1</code> beta, with a full typed Pakistani Urdu fallback.
-        </p>
-        <p>
-          Set in <span className="text-ink">Fraunces</span>,{' '}
-          <span className="text-ink">Instrument Sans</span>,{' '}
-          <span className="text-ink">Courier Prime</span>, and{' '}
-          <span className="text-ink">Caveat</span>.
-        </p>
+      <footer className="no-print border-t border-border py-8 px-5 sm:px-8 mt-8">
+        <div className="max-w-[78rem] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[0.82rem] text-olive">
+          <div className="flex items-center gap-2.5">
+            <MarksmithLogo className="w-5 h-5" />
+            <span>
+              <strong className="text-ink">Marksmith</strong> — Academic Marking Studio. No raw audio stored; local browser history only.
+            </span>
+          </div>
+          <p className="text-[0.78rem]">
+            Live voice uses consent-gated NEU <code className="mono">urdu-realtime-1</code> beta when configured, with typed Urdu & English tutoring always available.
+          </p>
+        </div>
       </footer>
     </div>
   );
