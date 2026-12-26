@@ -271,10 +271,6 @@ export function HeroComposition() {
           </div>
         </aside>
       </div>
-
-      <p className="mt-5 text-[0.88rem] text-olive max-w-[44rem]">
-        Annotation preview — click or hover any highlighted phrase or checklist row. Every mark links directly to the exact line on your paper and separates verified checks from AI suggestions.
-      </p>
     </div>
   );
 }

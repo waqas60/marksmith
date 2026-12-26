@@ -461,12 +461,6 @@ export default function App() {
                     No photos? Type directly instead
                   </button>
                 </div>
-
-                <p className="mt-3 text-[0.82rem] text-olive">
-                  {capabilities?.geminiHandwritingExtraction
-                    ? 'Gemini extraction and analysis are configured on the server. Images stay in memory only.'
-                    : 'Add GEMINI_API_KEY in .env for automatic multi-page OCR. Manual entry, deterministic math checking, rubrics, and typed Urdu/English tutoring work right now.'}
-                </p>
               </div>
             </section>
 
@@ -640,18 +634,6 @@ export default function App() {
           />
         )}
       </main>
-
-      <footer className="no-print border-t-2 border-dashed border-line py-8 text-[0.88rem] text-olive space-y-1.5">
-        <p>
-          Marksmith keeps submissions in your browser and never stores raw audio. Live voice uses consent-gated NEU <code className="type text-[0.82rem]">urdu-realtime-1</code> beta when configured, with typed Urdu & English tutoring always available.
-        </p>
-        <p>
-          Set in <span className="text-ink">Fraunces</span>,{' '}
-          <span className="text-ink">Courier Prime</span>,{' '}
-          <span className="text-ink">Caveat</span>, and{' '}
-          <span className="text-ink">Instrument Sans</span>.
-        </p>
-      </footer>
     </div>
   );
 }
