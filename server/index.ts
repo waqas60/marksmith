@@ -1,7 +1,6 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   ACADEMIC_LEVELS,
   ASSESSMENT_TYPES,
@@ -18,6 +17,8 @@ import {
   extractMultiplePages,
 } from './gemini/extractor.js';
 import { markSolution, verifyCorrection } from './math/engine.js';
+import { createRateLimiter, securityHeaders } from './middleware/security.js';
+import { getVisitorCount, recordVisitor } from './visitors.js';
 import {
   CorrectStepRequestSchema,
   CorrectWrittenRequestSchema,
@@ -35,11 +36,35 @@ import { synthesizeTutorSpeech } from './tutor/voice.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const app = express();
+export const app = express();
 const tutorProvider = createUrduTutorProvider();
 
-// Support multi-page base64 submissions in memory (never written to disk)
-app.use(express.json({ limit: '40mb' }));
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(securityHeaders);
+
+// Rate limiters (per client IP)
+const globalApiLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 120,
+  keyPrefix: 'api',
+});
+const aiRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 20,
+  keyPrefix: 'ai',
+  message: 'You have made several AI requests quickly. Please wait a moment before trying again.',
+});
+const visitorRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 15,
+  keyPrefix: 'visitor',
+});
+
+app.use('/api', globalApiLimiter);
+
+// Support multi-page base64 submissions in memory (Vercel hard limit is 4.5MB)
+app.use(express.json({ limit: process.env.VERCEL ? '4mb' : '40mb' }));
 
 // Health & honest capability flags
 app.get('/api/health', (_req, res) => {
@@ -58,46 +83,17 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-// Real persistent visitor counter (deduped per browser visitor ID; never fabricated)
-const visitorsFile = path.resolve(__dirname, '../../data/visitors.json');
-function loadVisitorState(): { total: number; seenIds: string[] } {
-  try {
-    if (fs.existsSync(visitorsFile)) {
-      const parsed = JSON.parse(fs.readFileSync(visitorsFile, 'utf8'));
-      if (typeof parsed?.total === 'number' && Array.isArray(parsed?.seenIds)) {
-        return { total: parsed.total, seenIds: parsed.seenIds };
-      }
-    }
-  } catch {
-    // ignore corrupt/missing file
-  }
-  return { total: 0, seenIds: [] };
-}
-function saveVisitorState(state: { total: number; seenIds: string[] }) {
-  try {
-    fs.mkdirSync(path.dirname(visitorsFile), { recursive: true });
-    // Cap stored IDs list at 5000 while keeping accurate total
-    const trimmed = state.seenIds.length > 5000 ? state.seenIds.slice(-5000) : state.seenIds;
-    fs.writeFileSync(visitorsFile, JSON.stringify({ total: state.total, seenIds: trimmed }, null, 2));
-  } catch {
-    // ignore write failures
-  }
-}
-
-app.get('/api/visitors', (_req, res) => {
-  const state = loadVisitorState();
-  res.json({ count: state.total });
+// Real unique visitor counter (Redis/KV when configured on Vercel, local JSON in dev)
+app.get('/api/visitors', async (_req, res) => {
+  const result = await getVisitorCount();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(result);
 });
 
-app.post('/api/visitors/hit', (req, res) => {
-  const rawId = typeof req.body?.visitorId === 'string' ? req.body.visitorId.trim().slice(0, 80) : '';
-  const state = loadVisitorState();
-  if (rawId && !state.seenIds.includes(rawId)) {
-    state.total += 1;
-    state.seenIds.push(rawId);
-    saveVisitorState(state);
-  }
-  res.json({ count: state.total });
+app.post('/api/visitors/hit', visitorRateLimiter, async (req, res) => {
+  const result = await recordVisitor(req.body?.visitorId);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(result);
 });
 
 // Academic catalog: levels, subjects, assessment types
@@ -143,7 +139,7 @@ app.post('/api/rubric/propose', (req, res) => {
 });
 
 // Multi-page extraction preserving reading order
-app.post('/api/scan/extract-pages', async (req, res) => {
+app.post('/api/scan/extract-pages', aiRateLimiter, async (req, res) => {
   const parsed = ExtractPagesRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -165,7 +161,7 @@ app.post('/api/scan/extract-pages', async (req, res) => {
 });
 
 // Single-page extraction (preserved)
-app.post('/api/scan/extract', async (req, res) => {
+app.post('/api/scan/extract', aiRateLimiter, async (req, res) => {
   const parsed = ExtractRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -192,7 +188,7 @@ app.post('/api/scan/extract', async (req, res) => {
 });
 
 // Unified deep academic evaluation endpoint
-app.post('/api/assessment/evaluate', async (req, res) => {
+app.post('/api/assessment/evaluate', aiRateLimiter, async (req, res) => {
   const parsed = EvaluateAssessmentRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -223,7 +219,7 @@ app.post('/api/assessment/correct-written', (req, res) => {
 });
 
 // Generate step-by-step handwritten solution with backend final-answer verification
-app.post('/api/solution/full', async (req, res) => {
+app.post('/api/solution/full', aiRateLimiter, async (req, res) => {
   const questionText = typeof req.body?.questionText === 'string' ? req.body.questionText.trim() : '';
   if (questionText.length < 2) {
     res.status(400).json({ error: 'Question is required.', code: 'INVALID_REQUEST' });
@@ -239,7 +235,7 @@ app.post('/api/solution/full', async (req, res) => {
 });
 
 // Check a student's "Try again" attempt with friendly short feedback (no answer spoiled!)
-app.post('/api/solution/check-attempt', async (req, res) => {
+app.post('/api/solution/check-attempt', aiRateLimiter, async (req, res) => {
   const questionText = typeof req.body?.questionText === 'string' ? req.body.questionText.trim() : '';
   const attempt = typeof req.body?.attempt === 'string' ? req.body.attempt.trim() : '';
   const previousWrong = typeof req.body?.previousWrong === 'string' ? req.body.previousWrong.trim() : '';
@@ -367,7 +363,7 @@ app.post('/api/tutor/session', async (req, res) => {
 });
 
 // Bilingual Urdu/English tutor voice synthesis (Gemini 3.8 TTS, no raw audio stored)
-app.post('/api/tutor/speak', async (req, res) => {
+app.post('/api/tutor/speak', aiRateLimiter, async (req, res) => {
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   const language = req.body?.language === 'english' ? 'english' : 'urdu';
   if (!text || text.length > 900) {
@@ -383,7 +379,7 @@ app.post('/api/tutor/speak', async (req, res) => {
 });
 
 // Bilingual Urdu/English tutor hint
-app.post('/api/tutor/hint', async (req, res) => {
+app.post('/api/tutor/hint', aiRateLimiter, async (req, res) => {
   const parsed = TutorHintRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Please enter a short message for the tutor.', code: 'INVALID_REQUEST' });
@@ -411,6 +407,28 @@ app.post('/api/tutor/hint', async (req, res) => {
     const message = err instanceof Error ? err.message : 'Unable to generate hint.';
     res.status(500).json({ error: message, code: 'TUTOR_HINT_ERROR' });
   }
+});
+
+// Friendly JSON error handler (payload too large, malformed JSON, unexpected errors)
+app.use((err: { status?: number; type?: string; message?: string }, _req: Request, res: Response, _next: NextFunction) => {
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    res.status(413).json({
+      error: 'Uploaded image is too large. Please try a smaller or cropped photo.',
+      code: 'PAYLOAD_TOO_LARGE',
+    });
+    return;
+  }
+  if (err?.type === 'entity.parse.failed' || err?.status === 400) {
+    res.status(400).json({
+      error: 'Invalid JSON request body.',
+      code: 'INVALID_JSON',
+    });
+    return;
+  }
+  res.status(500).json({
+    error: 'Something went wrong on the server. Please try again.',
+    code: 'INTERNAL_ERROR',
+  });
 });
 
 async function startServer() {
@@ -443,7 +461,11 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start Marksmith server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start Marksmith server:', err);
+    process.exit(1);
+  });
+}
+
+export default app;
