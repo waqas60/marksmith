@@ -150,6 +150,11 @@ body {
   background-position: 0 0, 0 0.75rem;
 }
 
+/* Keep short inline KaTeX equations together inside hints & teacher chat */
+.studio-panel .ms-katex-inline {
+  white-space: nowrap;
+}
+
 /* Keep KaTeX superscripts & minus signs crisp against ruled paper */
 .paper-sheet .katex {
   color: #161512;

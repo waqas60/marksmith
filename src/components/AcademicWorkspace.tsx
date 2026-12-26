@@ -78,6 +78,13 @@ export function AcademicWorkspace({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCacheRef = useRef<Map<string, string>>(new Map());
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!teacherOpen || !chatScrollRef.current) return;
+    const el = chatScrollRef.current;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [tutorTurns, loadingTutor, teacherOpen]);
 
   const speechRecAvailable =
     typeof window !== 'undefined' &&
@@ -514,7 +521,7 @@ export function AcademicWorkspace({
                   </div>
                 </div>
 
-                <div className="space-y-2 max-h-[12rem] overflow-y-auto pr-1">
+                <div ref={chatScrollRef} className="space-y-2 max-h-[16rem] overflow-y-auto pr-1 scroll-smooth">
                   {tutorTurns.map((t, idx) => (
                     <div
                       key={idx}
