@@ -87,7 +87,6 @@ export default function App() {
   const [subject, setSubject] = useState<SubjectId>('other');
   const [assessmentType, setAssessmentType] = useState<AssessmentTypeId>('conceptual_explanation');
   const [questionText, setQuestionText] = useState('');
-  const [officialRubricText, setOfficialRubricText] = useState('');
 
   const [pages, setPages] = useState<CapturedPage[]>([]);
   const [items, setItems] = useState<ExtractedItem[]>([]);
@@ -183,7 +182,6 @@ export default function App() {
       subject,
       assessmentType,
       questionText,
-      officialRubricText,
     });
     setRubric(r);
     return r;
@@ -240,19 +238,32 @@ export default function App() {
         assessmentType,
         questionText,
       });
-      const resolvedQ = questionText.trim() || res.questionText || 'Submitted work';
-      if (!questionText.trim() && res.questionText) setQuestionText(res.questionText);
+      const detectedQ = res.questionText?.trim() || '';
+      const hasRealDetectedQ =
+        detectedQ.length >= 3 &&
+        !/^(submitted question|submitted work|continued from)/i.test(detectedQ);
+      const resolvedQ = questionText.trim() || (hasRealDetectedQ ? detectedQ : '');
+
+      if (!questionText.trim() && hasRealDetectedQ) setQuestionText(detectedQ);
       setItems(res.items);
       setNeedsReview(res.needsStudentReview);
       setReviewReason(res.reviewReason);
 
-      // Jump straight to the marked workspace (user can still click Edit submission anytime)
+      // If no question was found in the photo OR entered in the box, ask the student to add it
+      if (!resolvedQ) {
+        setNeedsReview(true);
+        setReviewReason('We couldn’t find a question on your photo. Please type the question above before marking.');
+        setView('review');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      // Jump straight to the marked workspace (user can still click Edit text anytime)
       const result = await evaluateSubmission({
         academicLevel,
         subject,
         assessmentType,
         questionText: resolvedQ,
-        officialRubricText: officialRubricText.trim() || undefined,
         rubric: proposed?.criteria?.length ? proposed : undefined,
         items: res.items,
       });
@@ -321,7 +332,6 @@ export default function App() {
         subject,
         assessmentType,
         questionText: questionText.trim(),
-        officialRubricText: officialRubricText.trim() || undefined,
         rubric: rubric.criteria.length > 0 ? rubric : undefined,
         items: cleaned,
       });
@@ -479,13 +489,19 @@ export default function App() {
                   <div className="tape" aria-hidden="true" />
 
                   <div className="space-y-4">
-                    <textarea
-                      rows={4}
-                      value={questionText}
-                      onChange={(e) => setQuestionText(e.target.value)}
-                      placeholder="Optional: paste the question here, or upload your handwritten page below and let Marksmith read it..."
-                      className="type w-full bg-transparent text-[0.96rem] leading-[var(--rule)] text-ink placeholder:text-pencil focus:outline-none resize-y"
-                    />
+                    <div>
+                      <label htmlFor="home-question" className="block mono text-[0.72rem] uppercase tracking-[0.1em] text-olive mb-1.5">
+                        Question (optional)
+                      </label>
+                      <textarea
+                        id="home-question"
+                        rows={2}
+                        value={questionText}
+                        onChange={(e) => setQuestionText(e.target.value)}
+                        placeholder="Type the question if it's not in your photo"
+                        className="type w-full bg-transparent text-[0.96rem] leading-[var(--rule)] text-ink placeholder:text-pencil focus:outline-none resize-y"
+                      />
+                    </div>
 
                     {/* Direct photo upload & camera actions right on the homepage */}
                     <div className="pt-2 border-t border-dashed border-rule flex flex-wrap items-center gap-3">
@@ -658,17 +674,8 @@ export default function App() {
 
         {view === 'setup' && (
           <SubmissionSetup
-            catalog={catalog}
-            academicLevel={academicLevel}
-            subject={subject}
-            assessmentType={assessmentType}
             questionText={questionText}
-            officialRubricText={officialRubricText}
-            onChangeLevel={setAcademicLevel}
-            onChangeSubject={setSubject}
-            onChangeAssessmentType={setAssessmentType}
             onChangeQuestion={setQuestionText}
-            onChangeOfficialRubric={setOfficialRubricText}
             onContinueToPages={() => {
               setView('scan');
               window.scrollTo({ top: 0, behavior: 'smooth' });
