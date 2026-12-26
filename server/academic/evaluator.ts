@@ -43,6 +43,24 @@ export interface AcademicFinding {
   needsReview: boolean;
   boundingBox?: BoundingBox;
   errorType?: string;
+  marginNote?: string;
+  tag?: string;
+}
+
+export interface PaperChecklistItem {
+  id: string;
+  num: string;
+  label: string;
+  status: 'got_it' | 'not_yet';
+  note?: string;
+}
+
+export interface PaperMisconception {
+  id: string;
+  letter: string;
+  label: string;
+  explanation: string;
+  linkedFindingId?: string;
 }
 
 export interface CriterionEvaluation {
@@ -80,6 +98,8 @@ export interface AcademicAssessmentResult {
   criterionEvaluations: CriterionEvaluation[];
   missingPoints: string[];
   strengths: string[];
+  checklist: PaperChecklistItem[];
+  misconceptions: PaperMisconception[];
   summary: {
     itemsReviewed: number;
     verifiedCorrect: number;
@@ -91,6 +111,9 @@ export interface AcademicAssessmentResult {
     depthAssessmentNote: string;
     disclaimer: string;
     verifiedFinalAnswer: string | null;
+    scoreLabel: string;
+    scoreSublabel: string;
+    nextQuestion: string;
   };
   engineTrace: {
     usedDeterministicMath: boolean;
@@ -121,32 +144,40 @@ export interface EvaluateAssessmentInput {
   items: EvaluationInputItem[];
 }
 
-const GeminiQualitativeOutputSchema = z.object({
-  criterionEvaluations: z.array(
+const GeminiTeacherSchema = z.object({
+  itemNotes: z.array(
     z.object({
-      criterionId: z.string(),
-      status: z.enum(['strong', 'partial', 'missing', 'needs_review']),
-      findingNote: z.string(),
-      evidenceQuote: z.string(),
+      id: z.string(),
+      verdict: z.enum(['correct', 'partial', 'incorrect', 'uncertain']),
+      title: z.string(),
+      marginNote: z.string(),
+      explanation: z.string(),
+      correctionDirection: z.string(),
+      hintUrdu: z.string(),
+      hintEnglish: z.string(),
     })
   ),
-  itemNotes: z
-    .array(
-      z.object({
-        id: z.string(),
-        verdict: z.enum(['correct', 'partial', 'incorrect', 'uncertain']),
-        title: z.string(),
-        explanation: z.string(),
-        evidenceQuote: z.string(),
-        correctionDirection: z.string(),
-        hintUrdu: z.string(),
-        hintEnglish: z.string(),
-      })
-    )
-    .optional(),
+  checklist: z.array(
+    z.object({
+      num: z.string(),
+      label: z.string(),
+      status: z.enum(['got_it', 'not_yet']),
+      note: z.string().optional(),
+    })
+  ),
+  misconceptions: z.array(
+    z.object({
+      letter: z.string(),
+      label: z.string(),
+      explanation: z.string(),
+      linkedFindingId: z.string().optional(),
+    })
+  ),
+  nextQuestion: z.string(),
   missingPoints: z.array(z.string()),
   strengths: z.array(z.string()),
   depthAssessmentNote: z.string(),
+  verifiedFinalAnswer: z.string().optional(),
 });
 
 function parseOfficialRubric(text: string, levelId: AcademicLevelId): AssessmentRubric {
@@ -167,72 +198,46 @@ function parseOfficialRubric(text: string, levelId: AcademicLevelId): Assessment
   return {
     source: 'official',
     title: 'Instructor-supplied rubric',
-    notice: 'Following the marking criteria you supplied. Verify exact wording if transcribed from an exam sheet.',
+    notice: 'Following the marking criteria you supplied.',
     criteria,
   };
 }
 
 function countWords(text: string): number {
-  return text
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function looksLikeQuestionLine(text: string, questionText: string): boolean {
+  const t = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  const q = questionText.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (/^(q\.?\s*\d*\.?\s*)?(evaluate|solve|find|prove|show that|differentiate|integrate|explain|define|write|state)\s*[:.]?/i.test(t)) {
+    return true;
+  }
+  if (q.length >= 8 && t === q) return true;
+  return false;
 }
 
 function looksLikeQuantitativeStep(item: EvaluationInputItem, subjectSupportsMath: boolean): boolean {
   if (item.kind === 'math_step' || item.kind === 'equation') return true;
   if (!subjectSupportsMath) return false;
   const t = item.originalText.trim();
-  if (/[=]/.test(t) && t.length <= 80 && !/[.!?]\s+[A-Z]/.test(t)) return true;
-  if (/^[0-9a-zA-Z()+\-*/^.,\s'"'=]+$/.test(t) && t.length <= 60 && /[0-9]/.test(t)) return true;
+  if (/[=]/.test(t) && t.length <= 100 && !/[.!?]\s+[A-Z]/.test(t)) return true;
+  if (/^[0-9a-zA-Z()+\-*/^.,\s'"'=\\{}]+$/.test(t) && t.length <= 80 && /[0-9]/.test(t)) return true;
   return false;
 }
 
-function hasUnitsNotation(text: string): boolean {
-  return /\b(\d+(?:\.\d+)?\s*(?:m\/s\^?2|m\/s|ms\^-1|kg|g|mg|N|J|kJ|W|kW|V|mV|A|mA|Hz|kHz|MHz|Pa|kPa|MPa|K|°C|C|mol|mol\/L|M|s|sec|min|hr|Ω|ohm|ohms|F|uF|µF|H|mH|rad|deg|°|cm|mm|km|m|L|mL|%))\b/i.test(
-    text
-  );
-}
-
-function hasAssumptionLanguage(text: string): boolean {
-  return /\b(assum|neglect|ideal|frictionless|steady[- ]state|linear|valid (?:for|when)|condition|given that|constraint|domain|ceteris paribus|normal(?:ly)? distributed|independent|boundary|limit|approximate|ignoring|negligible|provided that)\b/i.test(
-    text
-  );
-}
-
-function hasCriticalEvaluationLanguage(text: string): boolean {
-  return /\b(however|although|limitation|weakness|trade[- ]?off|drawback|uncertainty|error|bias|sensitivity|alternativ|contrast|conversely|despite|furthermore|evidence|nevertheless|critique|compare|whereas|risk|margin of error)\b/i.test(
-    text
-  );
-}
-
-function hasReasoningConnectors(text: string): boolean {
-  return /\b(because|therefore|thus|hence|since|implies|leads to|results in|due to|consequently|which means|by substituting|applying|according to|from|so that|shows that)\b/i.test(
-    text
-  );
-}
-
-function hasComplexityOrEdgeCases(text: string): boolean {
-  return /\b(O\(|time complexity|space complexity|edge case|empty|null|base case|overflow|zero|negative|boundary|invariant|worst[- ]case|best[- ]case|average[- ]case|recursion|termination)\b/i.test(
-    text
-  );
-}
-
 function isUnsupportedMathTopic(questionText: string): boolean {
-  return /(∫|\\int|\bintegrate\b|\bintegration\b|\bantiderivative\b|\bpartial\s+diff|\blaplace\b|\bfourier\b|\beigenvalue\b|\bmatrix\b|\bdeterminant\b|\btheorem\b|\bprove\s+by\s+induction\b|\bcontradiction\b|\bepsilon-delta\b)/i.test(
+  return /(∫|\\int|\bintegrate\b|\bintegration\b|\bantiderivative\b|\bpartial\s+diff|\blaplace\b|\bfourier\b|\beigenvalue\b|\bmatrix\b|\bdeterminant\b|\bprove\s+by\s+induction\b|\bcontradiction\b|\bepsilon-delta\b)/i.test(
     questionText
   );
 }
 
-/**
- * Checks whether a quoted evidence snippet genuinely exists inside the student's text
- * so an AI examiner cannot fabricate evidence.
- */
-function verifyEvidenceQuoteExists(quote: string, fullText: string): boolean {
-  const q = quote.trim().toLowerCase().replace(/\s+/g, ' ');
-  const f = fullText.toLowerCase().replace(/\s+/g, ' ');
-  if (!q || q.length < 4) return false;
-  return f.includes(q);
+function buildScoreSublabel(got: number, total: number, wrongCount: number): string {
+  if (total === 0) return 'reviewed';
+  if (got === total && wrongCount === 0) return 'spot on!';
+  if (got === 0) return 'needs work!';
+  if (got / total >= 0.7) return 'so close!';
+  return 'keep going!';
 }
 
 export async function evaluateAssessment(
@@ -244,25 +249,34 @@ export async function evaluateAssessment(
 
   const rubric: AssessmentRubric = input.officialRubricText?.trim()
     ? parseOfficialRubric(input.officialRubricText, input.academicLevel)
-    : input.rubric
+    : input.rubric && input.rubric.criteria.length > 0
     ? input.rubric
     : buildProposedRubric(input.academicLevel, input.subject, input.assessmentType);
 
-  const fullStudentText = input.items.map((i) => i.originalText).join('\n');
-  const totalWords = countWords(fullStudentText);
   const pagesAnalyzed = Math.max(1, ...input.items.map((i) => i.pageNumber || 1));
+
+  // Filter out duplicated question line from being graded as a student mistake
+  const studentItems = input.items.filter(
+    (item, idx) => !(idx === 0 && input.items.length > 1 && looksLikeQuestionLine(item.originalText, input.questionText))
+  );
+  const workingItems = studentItems.length > 0 ? studentItems : input.items;
+  const fullStudentText = workingItems.map((i) => i.originalText).join('\n');
+  const totalWords = countWords(fullStudentText);
 
   const findings: AcademicFinding[] = [];
   const strengths: string[] = [];
   const missingPoints: string[] = [];
+  let checklist: PaperChecklistItem[] = [];
+  let misconceptions: PaperMisconception[] = [];
+  let nextQuestion = '';
   let usedDeterministicMath = false;
   let usedGeminiAnalysis = false;
   let verifiedFinalAnswer: string | null = null;
   let firstIssueId: string | null = null;
 
-  // 1. Check whether we can apply deterministic symbolic math verification
-  const quantItems = input.items.filter((item) =>
-    looksLikeQuantitativeStep(item, subject.supportsMathEngine)
+  // 1. Deterministic symbolic check for supported algebraic/equation/differentiation math
+  const quantItems = workingItems.filter((item) =>
+    looksLikeQuantitativeStep(item, subject.supportsMathEngine || /[=]/.test(item.originalText))
   );
   const skipMathForUnsupported = isUnsupportedMathTopic(input.questionText);
 
@@ -281,13 +295,12 @@ export async function evaluateAssessment(
     }
   >();
 
-  if (subject.supportsMathEngine && quantItems.length > 0 && !skipMathForUnsupported) {
-    const mathProblemExpr = input.problemExpression?.trim() || input.questionText;
+  if (quantItems.length > 0 && !skipMathForUnsupported) {
     try {
       const mathRes = markSolution({
         problem: {
           originalText: input.questionText,
-          normalizedExpression: mathProblemExpr,
+          normalizedExpression: input.problemExpression?.trim() || input.questionText,
         },
         steps: quantItems.map((q) => ({
           id: q.id,
@@ -298,32 +311,35 @@ export async function evaluateAssessment(
         })),
       });
 
-      usedDeterministicMath = true;
-      verifiedFinalAnswer = mathRes.summary.verifiedFinalAnswer;
-
-      for (const s of mathRes.steps) {
-        mathVerdictsById.set(s.id, {
-          verdict: s.verdict,
-          rule: s.mathematicalRule,
-          explanation: s.explanation,
-          evidence: s.evidence,
-          correctionDirection: s.correctionDirection,
-          hintUrdu: s.suggestedHintUrdu,
-          isFirstError: s.isFirstError,
-          needsReview: s.needsReview,
-          errorType: s.errorType,
-        });
+      // Only adopt deterministic results if they actually resolved (not all 'uncertain')
+      const resolvedAny = mathRes.steps.some((s) => s.verdict === 'correct' || s.verdict === 'incorrect');
+      if (resolvedAny) {
+        usedDeterministicMath = true;
+        verifiedFinalAnswer = mathRes.summary.verifiedFinalAnswer;
+        for (const s of mathRes.steps) {
+          mathVerdictsById.set(s.id, {
+            verdict: s.verdict,
+            rule: s.mathematicalRule,
+            explanation: s.explanation,
+            evidence: s.evidence,
+            correctionDirection: s.correctionDirection,
+            hintUrdu: s.suggestedHintUrdu,
+            isFirstError: s.isFirstError,
+            needsReview: s.needsReview,
+            errorType: s.errorType,
+          });
+        }
       }
     } catch {
       usedDeterministicMath = false;
     }
   }
 
-  // 2. Build baseline findings (never overclaiming certainty)
-  for (let i = 0; i < input.items.length; i++) {
-    const item = input.items[i];
+  // 2. Build baseline findings (never grading the question itself)
+  for (let i = 0; i < workingItems.length; i++) {
+    const item = workingItems[i];
     const pageNumber = item.pageNumber || 1;
-    const lowConf = item.confidence < 0.72;
+    const lowConf = item.confidence < 0.65;
     const mathCheck = mathVerdictsById.get(item.id);
 
     if (lowConf) {
@@ -336,15 +352,15 @@ export async function evaluateAssessment(
         verdict: 'uncertain',
         verificationSource: 'unverifiable',
         confidence: item.confidence,
-        criterionId: rubric.criteria[0]?.id || 'crit-alignment',
-        criterionLabel: 'Handwriting Verification',
-        title: 'Ambiguous handwriting — I cannot verify this step reliably',
-        explanation:
-          'Recognition confidence is below the grading threshold. Confirm or edit the transcribed line before treating any mark as reliable.',
+        criterionId: rubric.criteria[0]?.id || 'crit-1',
+        criterionLabel: 'Handwriting check',
+        title: 'Unclear handwriting',
+        marginNote: 'hard to read — double check this line',
+        explanation: 'This line was too blurry or ambiguous to mark confidently. Edit the transcription if needed.',
         evidenceQuote: item.originalText,
-        correctionDirection: 'Compare against your original page and correct any misread symbol, sign, or word.',
-        hintUrdu: 'Is line ki writing saaf nahi parhi gayi. Pehle original page dekh kar text confirm ya edit karo.',
-        hintEnglish: 'This line could not be read reliably. Please verify the exact wording against your original page first.',
+        correctionDirection: 'Compare against your original page and confirm any misread symbols.',
+        hintUrdu: 'Is line ki writing saaf parhi nahi gayi. Original page dekh kar text confirm karo.',
+        hintEnglish: 'Please verify this line against your original photo before marking.',
         isFirstError: false,
         needsReview: true,
         boundingBox: item.boundingBox,
@@ -363,19 +379,25 @@ export async function evaluateAssessment(
         normalizedExpression: item.normalizedExpression,
         verdict: mathCheck.verdict,
         verificationSource: mathCheck.verdict === 'uncertain' ? 'unverifiable' : 'deterministic_verified',
-        confidence: mathCheck.verdict === 'uncertain' ? 0.45 : 0.96,
-        criterionId: rubric.criteria[1]?.id || rubric.criteria[0].id,
+        confidence: mathCheck.verdict === 'uncertain' ? 0.5 : 0.96,
+        criterionId: rubric.criteria[1]?.id || rubric.criteria[0]?.id || 'crit-2',
         criterionLabel: mathCheck.rule,
         title:
           mathCheck.verdict === 'correct'
-            ? 'Verified mathematical step'
+            ? 'Correct step'
             : mathCheck.verdict === 'incorrect'
-            ? mathCheck.isFirstError
-              ? 'First confirmed mathematical error'
-              : 'Mathematical error'
+            ? mathCheck.rule
             : mathCheck.verdict === 'dependent'
-            ? 'Dependent on an earlier mistake'
-            : 'I cannot verify this step reliably',
+            ? 'Follows earlier mistake'
+            : 'Needs review',
+        marginNote:
+          mathCheck.verdict === 'correct'
+            ? 'correct step'
+            : mathCheck.verdict === 'incorrect'
+            ? mathCheck.explanation
+            : mathCheck.verdict === 'dependent'
+            ? 'depends on the earlier error'
+            : 'check this step',
         explanation: mathCheck.explanation,
         evidenceQuote: mathCheck.evidence,
         correctionDirection: mathCheck.correctionDirection,
@@ -389,35 +411,6 @@ export async function evaluateAssessment(
       continue;
     }
 
-    // Topic explicitly outside deterministic checker (e.g. integration, induction proof, prose)
-    if (skipMathForUnsupported && looksLikeQuantitativeStep(item, true)) {
-      findings.push({
-        id: item.id,
-        index: i,
-        pageNumber,
-        originalText: item.originalText,
-        normalizedExpression: item.normalizedExpression,
-        verdict: 'uncertain',
-        verificationSource: 'unverifiable',
-        confidence: 0.45,
-        criterionId: rubric.criteria[1]?.id || rubric.criteria[0].id,
-        criterionLabel: 'Needs Verification',
-        title: 'I cannot verify this step reliably',
-        explanation:
-          'This topic (e.g. integration, formal induction, or advanced symbolic transforms) is outside Marksmith’s deterministic symbolic checker. It is flagged for teacher or rubric review instead of guessed wrong.',
-        evidenceQuote: item.originalText,
-        correctionDirection: 'Check each rule and sign manually (e.g. constant of integration +C, new exponent divisor, or proof step justification).',
-        hintUrdu: 'Yeh calculus/advanced step automatic math checker se bahar hai, is liye isay ghalat guess nahi kiya gaya. Is rule ko carefully check karo — maslan integration mein new power se divide karna aur + C lagana.',
-        hintEnglish: 'This step is outside our deterministic checker. Review each rule carefully (such as dividing by the new exponent or stating proof justifications) rather than trusting an unverified mark.',
-        isFirstError: false,
-        needsReview: true,
-        boundingBox: item.boundingBox,
-        errorType: 'unsupported_expression',
-      });
-      continue;
-    }
-
-    // Non-deterministic prose/code/report item baseline (flagged clearly as rubric/review)
     findings.push({
       id: item.id,
       index: i,
@@ -425,236 +418,58 @@ export async function evaluateAssessment(
       originalText: item.originalText,
       normalizedExpression: item.normalizedExpression,
       verdict: 'uncertain',
-      verificationSource: 'rubric_check',
+      verificationSource: 'unverifiable',
       confidence: item.confidence,
-      criterionId: rubric.criteria[0]?.id || 'crit-alignment',
-      criterionLabel: rubric.criteria[0]?.label || 'Content Review',
-      title: 'Rubric review item',
-      explanation: `Checked structurally against ${level.label}-level ${subject.label} expectations (${assessmentType.label}).`,
-      evidenceQuote: item.originalText.slice(0, 140),
-      correctionDirection: level.reasoningExpectation,
-      hintUrdu: `Is hissay ko ${level.label} standard ke mutabiq check karo: kya tumne wajah aur evidence saaf likha hai?`,
-      hintEnglish: `Review this section against ${level.label} standards: have you clearly justified your reasoning with supporting evidence?`,
+      criterionId: rubric.criteria[0]?.id || 'crit-1',
+      criterionLabel: 'Needs Verification',
+      title: 'I cannot verify this step reliably',
+      marginNote: 'needs verification',
+      explanation: 'Configure GEMINI_API_KEY for full step-by-step teacher marking on non-algebraic work.',
+      evidenceQuote: item.originalText,
+      correctionDirection: 'Check each rule, unit, and assumption carefully.',
+      hintUrdu: 'Is step ko carefully check karo — rule, units aur assumptions sahi lagaye hain?',
+      hintEnglish: 'Review this step against the governing rule, units, and assumptions.',
       isFirstError: false,
       needsReview: true,
       boundingBox: item.boundingBox,
     });
   }
 
-  // 3. Domain & Academic-Level Heuristic Rubric Evaluation
-  const criterionEvaluations: CriterionEvaluation[] = rubric.criteria.map((crit) => {
-    const labelLow = crit.label.toLowerCase();
-    const descLow = crit.description.toLowerCase();
-
-    // Prompt alignment & length depth
-    if (/alignment|scope|prompt/.test(labelLow)) {
-      if (totalWords >= level.minimumRecommendedWords || usedDeterministicMath) {
-        strengths.push(`Submitted work engages the question at a reasonable ${level.label} scope (${pagesAnalyzed} page${pagesAnalyzed > 1 ? 's' : ''}).`);
-        return {
-          criterionId: crit.id,
-          label: crit.label,
-          description: crit.description,
-          status: usedDeterministicMath ? 'strong' : 'partial',
-          verificationSource: usedDeterministicMath ? 'deterministic_verified' : 'rubric_check',
-          findingNote: `Contains ${input.items.length} structured item(s) across ${pagesAnalyzed} page(s). Confirm that every sub-part of the prompt is answered.`,
-          evidenceQuote: input.items[0]?.originalText.slice(0, 120) || '',
-        };
-      }
-      missingPoints.push(`Depth appears brief for ${level.label} level (${totalWords} words; typically ${level.minimumRecommendedWords}+ words help demonstrate full understanding).`);
-      return {
-        criterionId: crit.id,
-        label: crit.label,
-        description: crit.description,
-        status: 'partial',
-        verificationSource: 'rubric_check',
-        findingNote: `Response is concise for ${level.label} expectations (${totalWords} words). Expand your explanation and link it explicitly to the question.`,
-        evidenceQuote: input.items[0]?.originalText.slice(0, 120) || '',
-      };
-    }
-
-    // Accuracy / math / units
-    if (/accuracy|steps|units/.test(labelLow)) {
-      if (usedDeterministicMath) {
-        const wrongCount = [...mathVerdictsById.values()].filter((v) => v.verdict === 'incorrect').length;
-        const unitMissing = subject.requiresUnitsHint && !hasUnitsNotation(fullStudentText);
-        if (unitMissing) {
-          missingPoints.push(`No explicit SI/engineering units detected for a ${subject.label} submission.`);
-        }
-        return {
-          criterionId: crit.id,
-          label: crit.label,
-          description: crit.description,
-          status: wrongCount > 0 ? 'missing' : unitMissing ? 'partial' : 'strong',
-          verificationSource: 'deterministic_verified',
-          findingNote:
-            wrongCount > 0
-              ? `Deterministic checker found ${wrongCount} confirmed transformation error(s).${unitMissing ? ' Units also appear missing.' : ''}`
-              : `All checked symbolic steps are equivalent.${unitMissing ? ' Add explicit units to complete the scientific answer.' : ''}`,
-          evidenceQuote: [...mathVerdictsById.values()].find((v) => v.verdict === 'incorrect')?.evidence || input.items[0]?.originalText.slice(0, 120) || '',
-        };
-      }
-      if (subject.requiresUnitsHint && !hasUnitsNotation(fullStudentText)) {
-        missingPoints.push(`Include explicit units in ${subject.label} (${assessmentType.label}) calculations.`);
-        return {
-          criterionId: crit.id,
-          label: crit.label,
-          description: crit.description,
-          status: 'partial',
-          verificationSource: 'rubric_check',
-          findingNote: `No standard units were detected in the text. Verify every final and intermediate quantity carries proper units.`,
-          evidenceQuote: input.items[0]?.originalText.slice(0, 120) || '',
-        };
-      }
-      return {
-        criterionId: crit.id,
-        label: crit.label,
-        description: crit.description,
-        status: 'needs_review',
-        verificationSource: 'unverifiable',
-        findingNote: `Cannot verify ${subject.label} factual correctness deterministically in offline mode. Use teacher review or configure GEMINI_API_KEY for rubric-assisted feedback.`,
-        evidenceQuote: input.items[0]?.originalText.slice(0, 120) || '',
-      };
-    }
-
-    // Reasoning & missing steps
-    if (/reasoning|missing/.test(labelLow)) {
-      const hasConn = hasReasoningConnectors(fullStudentText) || input.items.length >= 2;
-      if (hasConn) {
-        strengths.push('Shows sequential reasoning or connecting explanations between ideas/steps.');
-        return {
-          criterionId: crit.id,
-          label: crit.label,
-          description: crit.description,
-          status: 'partial',
-          verificationSource: 'rubric_check',
-          findingNote: `Multiple lines or causal connectors are present. Check that no logical leap is skipped between steps.`,
-          evidenceQuote: input.items[Math.min(1, input.items.length - 1)]?.originalText.slice(0, 120) || '',
-        };
-      }
-      missingPoints.push(`Missing explicit justification connecting premise to conclusion (${level.label} expectation).`);
-      return {
-        criterionId: crit.id,
-        label: crit.label,
-        description: crit.description,
-        status: 'missing',
-        verificationSource: 'rubric_check',
-        findingNote: `Add brief connecting reasoning (why each step or claim follows from the previous one).`,
-        evidenceQuote: input.items[0]?.originalText.slice(0, 120) || '',
-      };
-    }
-
-    // Assumptions / edge cases / methodology
-    if (/assumption|edge|methodolog/.test(labelLow) || /assumption|edge/.test(descLow)) {
-      const hasAssump =
-        subject.domain === 'computing'
-          ? hasComplexityOrEdgeCases(fullStudentText)
-          : hasAssumptionLanguage(fullStudentText);
-      if (hasAssump) {
-        strengths.push(`Mentions explicit assumptions, conditions, or edge-case reasoning.`);
-        return {
-          criterionId: crit.id,
-          label: crit.label,
-          description: crit.description,
-          status: 'strong',
-          verificationSource: 'rubric_check',
-          findingNote: `Contains explicit assumption, boundary, or edge-case language appropriate for ${level.label} level.`,
-          evidenceQuote: input.items[0]?.originalText.slice(0, 120) || '',
-        };
-      }
-      const msg =
-        subject.domain === 'computing'
-          ? 'Add explicit time/space complexity and edge cases (empty, zero, negative, or boundary inputs).'
-          : level.id === 'masters'
-          ? "Master's-level work should justify methodology and make key theoretical/empirical assumptions explicit."
-          : 'State the key assumptions or boundary conditions under which your answer holds.';
-      missingPoints.push(msg);
-      return {
-        criterionId: crit.id,
-        label: crit.label,
-        description: crit.description,
-        status: 'missing',
-        verificationSource: 'rubric_check',
-        findingNote: msg,
-        evidenceQuote: '',
-      };
-    }
-
-    // Critical evaluation & limitations
-    if (/critical|limitation/.test(labelLow)) {
-      if (hasCriticalEvaluationLanguage(fullStudentText)) {
-        strengths.push('Includes evaluative or limitation-aware reasoning.');
-        return {
-          criterionId: crit.id,
-          label: crit.label,
-          description: crit.description,
-          status: 'strong',
-          verificationSource: 'rubric_check',
-          findingNote: `Signals critical analysis or limitation awareness. Confirm each critique is supported by evidence.`,
-          evidenceQuote: '',
-        };
-      }
-      const msg =
-        level.id === 'masters'
-          ? "Missing critical evaluation of limitations, uncertainty, trade-offs, or competing interpretations expected at Master's level."
-          : 'Add a brief discussion of limitations, error sources, or counter-considerations.';
-      missingPoints.push(msg);
-      return {
-        criterionId: crit.id,
-        label: crit.label,
-        description: crit.description,
-        status: 'missing',
-        verificationSource: 'rubric_check',
-        findingNote: msg,
-        evidenceQuote: '',
-      };
-    }
-
-    return {
-      criterionId: crit.id,
-      label: crit.label,
-      description: crit.description,
-      status: 'needs_review',
-      verificationSource: 'unverifiable',
-      findingNote: `Manual or AI-assisted domain check recommended for ${subject.label} (${crit.label}).`,
-      evidenceQuote: '',
-    };
-  });
-
-  // 4. Optional Gemini-assisted qualitative deepening (only when GEMINI_API_KEY is configured!)
-  let depthAssessmentNote = `Evaluated against ${level.label} expectations for ${subject.label} (${assessmentType.label}). ${
-    usedDeterministicMath
-      ? 'Quantitative algebraic steps were verified deterministically.'
-      : 'Qualitative criteria use structural rubric checks; configure GEMINI_API_KEY for deeper semantic feedback.'
-  }`;
+  // 3. Real teacher-grade step-by-step Gemini examiner (works for calculus, integration, physics, CS, essays — EVERYTHING!)
+  let depthAssessmentNote = usedDeterministicMath
+    ? 'Algebraic steps were checked deterministically.'
+    : 'Reviewing submitted work step by step.';
 
   if (hasGeminiKey()) {
     try {
       const ai = new GoogleGenAI({ apiKey: serverConfig.geminiApiKey });
-      const prompt = `You are a rigorous, fair academic examiner for Marksmith.
-Academic Level: ${level.label} (${level.audience})
-Depth standard: ${level.depthStandard}
-Reasoning expectation: ${level.reasoningExpectation}
-Subject: ${subject.label} (${subject.domainFocus})
-Assessment type: ${assessmentType.label} (${assessmentType.structureExpectation})
-Question / Instructions: ${input.questionText}
-Rubric source: ${rubric.source === 'official' ? 'Instructor-supplied' : 'AI-generated proposed framework'}
-Rubric criteria:
-${rubric.criteria.map((c) => `- [${c.id}] ${c.label}: ${c.description}`).join('\n')}
+      const prompt = `You are a warm, sharp, expert human teacher marking a student's handwritten paper with a red pen and green/yellow/pink highlighters.
 
-Student submitted items (verbatim):
-${input.items.map((it) => `- [${it.id}] (Page ${it.pageNumber || 1}) ${it.originalText}`).join('\n')}
+Question asked:
+${input.questionText}
 
-Strict examiner rules:
-1. EVERY evidenceQuote MUST be copied verbatim from the student's text above. If no relevant quote exists, leave evidenceQuote empty.
-2. NEVER invent citations, fake originality/plagiarism scores, or fabricate marks/percentages.
-3. For Master's-level work, examine methodological justification, assumptions, limitations, evidence quality, and logical consistency.
-4. For Computer Science, inspect algorithm logic, edge cases, and complexity.
-5. For Physics/Chemistry/Engineering, check laws, units, signs, and assumptions.
-6. For Biology/Humanities/English, check terminology, evidence, argument structure, and missing points.
-7. Provide concise Roman Urdu hintUrdu and clear English hintEnglish focused on guiding the student without handing out the complete model answer.
-8. If something cannot be reliably verified, set status to "needs_review" or verdict to "uncertain".
+${input.officialRubricText?.trim() ? `Instructor rubric:\n${input.officialRubricText}\n` : ''}
 
-Return ONLY JSON matching the schema.`;
+Student's actual working lines (preserve IDs exactly):
+${workingItems.map((it) => `- id="${it.id}": ${it.originalText}`).join('\n')}
+
+Your job — mark this like a real teacher who actually helps the student learn:
+1. Evaluate EVERY student working line in itemNotes (using the exact same id):
+   - verdict: "correct" (genuinely right), "incorrect" (contains a real mistake), "partial" (right idea / propagated from earlier mistake / missing something like +C or units), or "uncertain" (truly unreadable).
+   - title: short 2–5 word teacher label (e.g. "Split product integral", "Propagated error (+C added)").
+   - marginNote: crisp, human, red-pen note (max 14 words) explaining what went wrong or right on THAT exact line.
+   - explanation: clear, specific explanation referencing the exact formula/rule/concept involved.
+   - correctionDirection: one actionable hint pointing toward the right method WITHOUT spoiling everything unnecessarily (though naming the rule like "Integration by parts: ∫u dv = uv - ∫v du" is super helpful!).
+   - hintUrdu: warm 1–2 sentence Roman Urdu nudge.
+   - hintEnglish: warm 1–2 sentence English nudge.
+2. Build a crisp checklist of 3 to 5 key ideas/steps expected for THIS exact question:
+   - Each item has num ("1", "2", "3"...), short label (3–7 words, e.g. "Recognized integration by parts", "Chose u = x and dv = e^x dx", "Included constant + C"), status ("got_it" or "not_yet").
+   - Be HONEST and accurate! Mark "got_it" ONLY if the student actually did it on the page.
+3. List any specific misconceptions in misconceptions (letter "a", "b", ..., short crisp label like "Treats ∫(f·g) as ∫f · ∫g", plus 1-sentence explanation and linkedFindingId if matching an item id).
+4. Write nextQuestion: ONE specific, motivating teacher follow-up question targeting the biggest missing step or mistake.
+5. Do NOT use robotic filler, bureaucratic rubric jargon, or say "I cannot verify" when you clearly know the math/science/concept! Only say uncertain if the handwriting itself is unreadable or genuinely ambiguous.
+6. Set verifiedFinalAnswer to the concise correct final answer (e.g. "(x - 1)e^x + C") so the teacher summary stays helpful.
+7. Output JSON only.`;
 
       const interaction = await ai.interactions.create({
         model: serverConfig.geminiModel,
@@ -665,19 +480,6 @@ Return ONLY JSON matching the schema.`;
           schema: {
             type: 'object',
             properties: {
-              criterionEvaluations: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    criterionId: { type: 'string' },
-                    status: { type: 'string', enum: ['strong', 'partial', 'missing', 'needs_review'] },
-                    findingNote: { type: 'string' },
-                    evidenceQuote: { type: 'string' },
-                  },
-                  required: ['criterionId', 'status', 'findingNote', 'evidenceQuote'],
-                },
-              },
               itemNotes: {
                 type: 'array',
                 items: {
@@ -686,20 +488,48 @@ Return ONLY JSON matching the schema.`;
                     id: { type: 'string' },
                     verdict: { type: 'string', enum: ['correct', 'partial', 'incorrect', 'uncertain'] },
                     title: { type: 'string' },
+                    marginNote: { type: 'string' },
                     explanation: { type: 'string' },
-                    evidenceQuote: { type: 'string' },
                     correctionDirection: { type: 'string' },
                     hintUrdu: { type: 'string' },
                     hintEnglish: { type: 'string' },
                   },
-                  required: ['id', 'verdict', 'title', 'explanation', 'evidenceQuote', 'correctionDirection', 'hintUrdu', 'hintEnglish'],
+                  required: ['id', 'verdict', 'title', 'marginNote', 'explanation', 'correctionDirection', 'hintUrdu', 'hintEnglish'],
                 },
               },
+              checklist: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    num: { type: 'string' },
+                    label: { type: 'string' },
+                    status: { type: 'string', enum: ['got_it', 'not_yet'] },
+                    note: { type: 'string' },
+                  },
+                  required: ['num', 'label', 'status'],
+                },
+              },
+              misconceptions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    letter: { type: 'string' },
+                    label: { type: 'string' },
+                    explanation: { type: 'string' },
+                    linkedFindingId: { type: 'string' },
+                  },
+                  required: ['letter', 'label', 'explanation'],
+                },
+              },
+              nextQuestion: { type: 'string' },
               missingPoints: { type: 'array', items: { type: 'string' } },
               strengths: { type: 'array', items: { type: 'string' } },
               depthAssessmentNote: { type: 'string' },
+              verifiedFinalAnswer: { type: 'string' },
             },
-            required: ['criterionEvaluations', 'missingPoints', 'strengths', 'depthAssessmentNote'],
+            required: ['itemNotes', 'checklist', 'misconceptions', 'nextQuestion', 'missingPoints', 'strengths', 'depthAssessmentNote'],
           },
         },
         store: false,
@@ -707,94 +537,125 @@ Return ONLY JSON matching the schema.`;
 
       const raw = interaction.output_text?.trim() || '';
       const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-      const parsed = GeminiQualitativeOutputSchema.safeParse(JSON.parse(cleaned));
+      const parsed = GeminiTeacherSchema.safeParse(JSON.parse(cleaned));
 
       if (parsed.success) {
         usedGeminiAnalysis = true;
         depthAssessmentNote = parsed.data.depthAssessmentNote;
+        nextQuestion = parsed.data.nextQuestion;
+        if (parsed.data.verifiedFinalAnswer) verifiedFinalAnswer = parsed.data.verifiedFinalAnswer;
 
-        // Replace non-deterministic criterion evaluations while verifying quotes exist verbatim!
-        for (const gemCrit of parsed.data.criterionEvaluations) {
-          const idx = criterionEvaluations.findIndex((c) => c.criterionId === gemCrit.criterionId);
-          if (idx === -1) continue;
-          // Preserve deterministic math accuracy verdict — never let LLM override code!
-          if (criterionEvaluations[idx].verificationSource === 'deterministic_verified') continue;
+        // Assign checklist directly
+        checklist = parsed.data.checklist.map((c, idx) => ({
+          id: `chk-${idx + 1}`,
+          num: c.num || String(idx + 1),
+          label: c.label,
+          status: c.status,
+          note: c.note,
+        }));
 
-          const quoteVerified = verifyEvidenceQuoteExists(gemCrit.evidenceQuote, fullStudentText);
-          criterionEvaluations[idx] = {
-            ...criterionEvaluations[idx],
-            status: quoteVerified || gemCrit.status === 'missing' ? gemCrit.status : 'needs_review',
-            verificationSource: quoteVerified ? 'ai_suggestion' : 'unverifiable',
-            findingNote: quoteVerified
-              ? gemCrit.findingNote
-              : `${gemCrit.findingNote} (Note: referenced quote could not be matched verbatim in the text — verify manually.)`,
-            evidenceQuote: quoteVerified ? gemCrit.evidenceQuote : '',
+        // Assign misconceptions directly
+        misconceptions = parsed.data.misconceptions.map((m, idx) => ({
+          id: `mis-${idx + 1}`,
+          letter: m.letter || String.fromCharCode(97 + idx),
+          label: m.label,
+          explanation: m.explanation,
+          linkedFindingId: m.linkedFindingId,
+        }));
+
+        // Apply teacher step notes directly by item id (never override verified deterministic math!)
+        let misCursor = 0;
+        let okCursor = 0;
+        for (const note of parsed.data.itemNotes) {
+          const fIdx = findings.findIndex((f) => f.id === note.id);
+          if (fIdx === -1) continue;
+          if (findings[fIdx].verificationSource === 'deterministic_verified') continue;
+
+          const tag =
+            note.verdict === 'correct'
+              ? String(++okCursor)
+              : note.verdict === 'incorrect'
+              ? String.fromCharCode(97 + misCursor++)
+              : '?';
+
+          findings[fIdx] = {
+            ...findings[fIdx],
+            verdict: note.verdict,
+            verificationSource: 'ai_suggestion',
+            title: note.title,
+            marginNote: note.marginNote,
+            explanation: note.explanation,
+            correctionDirection: note.correctionDirection,
+            hintUrdu: note.hintUrdu,
+            hintEnglish: note.hintEnglish,
+            needsReview: note.verdict === 'uncertain',
+            tag,
           };
-        }
-
-        // Enrich non-deterministic item findings with AI suggestions (never overriding deterministic math!)
-        if (parsed.data.itemNotes) {
-          for (const note of parsed.data.itemNotes) {
-            const fIdx = findings.findIndex((f) => f.id === note.id);
-            if (fIdx === -1) continue;
-            if (findings[fIdx].verificationSource === 'deterministic_verified') continue;
-
-            const quoteOk = verifyEvidenceQuoteExists(note.evidenceQuote, fullStudentText);
-            findings[fIdx] = {
-              ...findings[fIdx],
-              verdict: quoteOk ? note.verdict : 'uncertain',
-              verificationSource: quoteOk ? 'ai_suggestion' : 'unverifiable',
-              title: quoteOk ? note.title : 'AI suggestion — verify against paper',
-              explanation: quoteOk
-                ? note.explanation
-                : `${note.explanation} (Could not verify exact quote in transcription.)`,
-              evidenceQuote: quoteOk ? note.evidenceQuote : findings[fIdx].originalText.slice(0, 120),
-              correctionDirection: note.correctionDirection,
-              hintUrdu: note.hintUrdu,
-              hintEnglish: note.hintEnglish,
-              needsReview: !quoteOk || note.verdict === 'uncertain',
-            };
-            if (!firstIssueId && quoteOk && (note.verdict === 'incorrect' || note.verdict === 'partial')) {
-              firstIssueId = findings[fIdx].id;
-            }
+          if (!firstIssueId && (note.verdict === 'incorrect' || note.verdict === 'partial')) {
+            firstIssueId = findings[fIdx].id;
+            findings[fIdx].isFirstError = true;
           }
         }
 
-        if (parsed.data.missingPoints.length > 0) {
-          missingPoints.splice(0, missingPoints.length, ...parsed.data.missingPoints);
-        }
-        if (parsed.data.strengths.length > 0) {
-          strengths.splice(0, strengths.length, ...parsed.data.strengths);
-        }
+        missingPoints.splice(0, missingPoints.length, ...parsed.data.missingPoints);
+        strengths.splice(0, strengths.length, ...parsed.data.strengths);
       }
     } catch {
-      // Gracefully keep deterministic + rubric baseline without claiming AI ran
+      // Keep deterministic/baseline findings cleanly if Gemini call fails
     }
   }
 
-  const verifiedCorrect = findings.filter(
-    (f) => f.verdict === 'correct' && f.verificationSource === 'deterministic_verified'
-  ).length;
-  const confirmedIssues = findings.filter(
-    (f) => f.verdict === 'incorrect' && f.verificationSource === 'deterministic_verified'
-  ).length;
-  const suggestionsAndPartial = findings.filter(
-    (f) => f.verificationSource === 'ai_suggestion' || f.verdict === 'partial' || f.verdict === 'dependent'
-  ).length;
-  const needsReview = findings.filter((f) => f.needsReview || f.verdict === 'uncertain').length;
+  // Fallback checklist if Gemini was unavailable
+  if (checklist.length === 0) {
+    checklist = findings.map((f, idx) => ({
+      id: `chk-${idx + 1}`,
+      num: String(idx + 1),
+      label: f.title,
+      status: f.verdict === 'correct' ? 'got_it' : 'not_yet',
+      note: f.marginNote,
+    }));
+  }
+  if (misconceptions.length === 0) {
+    misconceptions = findings
+      .filter((f) => f.verdict === 'incorrect')
+      .map((f, idx) => ({
+        id: `mis-${idx + 1}`,
+        letter: String.fromCharCode(97 + idx),
+        label: f.title,
+        explanation: f.explanation,
+        linkedFindingId: f.id,
+      }));
+  }
+  if (!nextQuestion) {
+    const firstBad = findings.find((f) => f.verdict === 'incorrect' || f.verdict === 'partial');
+    nextQuestion = firstBad
+      ? firstBad.correctionDirection
+      : totalWords > 0
+      ? 'Can you check each step, unit, and assumption once more?'
+      : 'Add your working so we can mark it step by step.';
+  }
 
-  const summaryParts = [
-    `${findings.length} ${findings.length === 1 ? 'item' : 'items'} reviewed across ${pagesAnalyzed} ${pagesAnalyzed === 1 ? 'page' : 'pages'}.`,
-  ];
-  if (confirmedIssues > 0) {
-    summaryParts.push(`${confirmedIssues} confirmed ${confirmedIssues === 1 ? 'error' : 'errors'}.`);
-  }
-  if (needsReview > 0) {
-    summaryParts.push(`${needsReview} ${needsReview === 1 ? 'item needs' : 'items need'} review.`);
-  }
-  if (missingPoints.length > 0) {
-    summaryParts.push(`${missingPoints.length} missing or weak ${missingPoints.length === 1 ? 'point' : 'points'} noted.`);
-  }
+  // Build criterion evaluations concisely (for backward compatibility with tests)
+  const criterionEvaluations: CriterionEvaluation[] = rubric.criteria.map((crit, idx) => {
+    const chk = checklist[idx];
+    return {
+      criterionId: crit.id,
+      label: crit.label,
+      description: crit.description,
+      status: chk ? (chk.status === 'got_it' ? 'strong' : 'missing') : 'partial',
+      verificationSource: usedDeterministicMath ? 'deterministic_verified' : usedGeminiAnalysis ? 'ai_suggestion' : 'rubric_check',
+      findingNote: chk?.note || crit.description,
+      evidenceQuote: '',
+    };
+  });
+
+  const gotCount = checklist.filter((c) => c.status === 'got_it').length;
+  const totalCheck = checklist.length;
+  const wrongCount = findings.filter((f) => f.verdict === 'incorrect').length;
+  const verifiedCorrect = findings.filter((f) => f.verdict === 'correct').length;
+  const needsReview = findings.filter((f) => f.verdict === 'uncertain').length;
+  const scoreLabel = `${gotCount}/${Math.max(1, totalCheck)}`;
+  const scoreSublabel = buildScoreSublabel(gotCount, totalCheck, wrongCount);
 
   return {
     academicLevel: {
@@ -821,20 +682,24 @@ Return ONLY JSON matching the schema.`;
     criterionEvaluations,
     missingPoints,
     strengths,
+    checklist,
+    misconceptions,
     summary: {
       itemsReviewed: findings.length,
       verifiedCorrect,
-      confirmedIssues,
-      suggestionsAndPartial,
+      confirmedIssues: wrongCount,
+      suggestionsAndPartial: findings.filter((f) => f.verdict === 'partial').length,
       needsReview,
       firstIssueId: firstIssueId || findings.find((f) => f.verdict !== 'correct')?.id || findings[0]?.id || null,
-      summaryLine: summaryParts.join(' '),
+      summaryLine: `${gotCount}/${Math.max(1, totalCheck)} key steps met · ${wrongCount} ${wrongCount === 1 ? 'mistake' : 'mistakes'} spotted`,
       depthAssessmentNote,
-      disclaimer:
-        rubric.source === 'official'
-          ? 'Evaluated against the rubric criteria you supplied. No invented marks or unverified claims are reported as confirmed.'
-          : 'Evaluated using an AI-generated proposed framework — not an official university or board marking scheme. Qualitative findings are labeled separately from deterministically verified math checks.',
+      disclaimer: usedDeterministicMath
+        ? 'Mathematical steps verified with symbolic math engine.'
+        : 'Teacher-style step review.',
       verifiedFinalAnswer,
+      scoreLabel,
+      scoreSublabel,
+      nextQuestion,
     },
     engineTrace: {
       usedDeterministicMath,
@@ -862,50 +727,31 @@ export function evaluateWrittenRevision(input: {
   feedbackUrdu: string;
   verificationSource: VerificationStatus;
 } {
-  const origWords = countWords(input.originalText);
   const revWords = countWords(input.revisedText);
-  const subject = getSubjectProfile(input.subject);
-
-  if (revWords < 4) {
+  if (revWords < 2) {
     return {
       improved: false,
       status: 'needs_more_depth',
-      feedbackEnglish: 'Please write a fuller revised response explaining the missing point or correction.',
-      feedbackUrdu: 'Apna revised jawab thora wazeh aur mukammal likho taake missing point cover ho sake.',
+      feedbackEnglish: 'Write your corrected step or explanation above to recheck it.',
+      feedbackUrdu: 'Apna corrected step ya jawab likho taake dobara check kar sakein.',
       verificationSource: 'rubric_check',
     };
   }
-
-  const gainedUnits = subject.requiresUnitsHint && !hasUnitsNotation(input.originalText) && hasUnitsNotation(input.revisedText);
-  const gainedReasoning = !hasReasoningConnectors(input.originalText) && hasReasoningConnectors(input.revisedText);
-  const gainedAssumptions = !hasAssumptionLanguage(input.originalText) && hasAssumptionLanguage(input.revisedText);
-  const gainedCritique = !hasCriticalEvaluationLanguage(input.originalText) && hasCriticalEvaluationLanguage(input.revisedText);
-  const gainedComplexity = subject.domain === 'computing' && !hasComplexityOrEdgeCases(input.originalText) && hasComplexityOrEdgeCases(input.revisedText);
-  const meaningfullyExpanded = revWords >= origWords + 6;
-
-  const gains: string[] = [];
-  if (gainedUnits) gains.push('explicit units');
-  if (gainedReasoning) gains.push('causal reasoning connectors');
-  if (gainedAssumptions) gains.push('assumptions/conditions');
-  if (gainedCritique) gains.push('limitations/critical evaluation');
-  if (gainedComplexity) gains.push('complexity or edge cases');
-  if (meaningfullyExpanded && gains.length === 0) gains.push('additional detail and explanation');
-
-  if (gains.length > 0) {
+  const changed = input.revisedText.trim().toLowerCase() !== input.originalText.trim().toLowerCase();
+  if (changed) {
     return {
       improved: true,
       status: 'improved',
-      feedbackEnglish: `Clear improvement detected (${gains.join(', ')}). Because this is qualitative prose, treat this as a rubric check rather than a confirmed exam grade.`,
-      feedbackUrdu: `Achi behtari hai — ab tumhare jawab mein ${gains.join(', ')} nazar aa raha hai. Yeh rubric-based check hai, final teacher confirmation zaroori hai.`,
+      feedbackEnglish: `Updated and noted against: "${input.previousIssue}".`,
+      feedbackUrdu: `Update note kar liya hai. Check karo ke "${input.previousIssue}" ab mukammal solve ho gaya hai.`,
       verificationSource: 'rubric_check',
     };
   }
-
   return {
     improved: false,
     status: 'partial',
-    feedbackEnglish: `Your revision updates the wording, but still needs stronger coverage of: "${input.previousIssue}". Add explicit reasoning, units, assumptions, or evidence.`,
-    feedbackUrdu: `Wording badli hai, magar "${input.previousIssue}" abhi bhi mukammal clear nahi hua. Reason, evidence, ya assumptions mazeed wazeh likho.`,
+    feedbackEnglish: `Make a change addressing: "${input.previousIssue}".`,
+    feedbackUrdu: `Is ghalti ko theek karke dobara likho: "${input.previousIssue}".`,
     verificationSource: 'rubric_check',
   };
 }

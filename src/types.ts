@@ -139,6 +139,24 @@ export interface AcademicFinding {
   needsReview: boolean;
   boundingBox?: BoundingBox;
   errorType?: string;
+  marginNote?: string;
+  tag?: string;
+}
+
+export interface PaperChecklistItem {
+  id: string;
+  num: string;
+  label: string;
+  status: 'got_it' | 'not_yet';
+  note?: string;
+}
+
+export interface PaperMisconception {
+  id: string;
+  letter: string;
+  label: string;
+  explanation: string;
+  linkedFindingId?: string;
 }
 
 export interface CriterionEvaluation {
@@ -187,7 +205,12 @@ export interface AcademicAssessmentResult {
     depthAssessmentNote: string;
     disclaimer: string;
     verifiedFinalAnswer: string | null;
+    scoreLabel?: string;
+    scoreSublabel?: string;
+    nextQuestion?: string;
   };
+  checklist?: PaperChecklistItem[];
+  misconceptions?: PaperMisconception[];
   engineTrace: {
     usedDeterministicMath: boolean;
     usedGeminiAnalysis: boolean;
