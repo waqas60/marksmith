@@ -57,11 +57,10 @@ export function AcademicWorkspace({
 
   const [solved] = useState(initiallyCorrect);
 
-  // Handwritten full solution (revealed step by step)
+  // Handwritten full solution (shown all at once when opened)
   const [solutionOpen, setSolutionOpen] = useState(false);
   const [loadingSolution, setLoadingSolution] = useState(false);
   const [fullSolution, setFullSolution] = useState<FullSolutionResponse | null>(null);
-  const [revealedSteps, setRevealedSteps] = useState(1);
   const [solutionError, setSolutionError] = useState<string | null>(null);
 
   // Ask teacher (CLOSED by default, clean Urdu/English voice + chat, ZERO technical warnings)
@@ -220,7 +219,6 @@ export function AcademicWorkspace({
     try {
       const sol = await fetchFullSolution(assessment.questionText);
       setFullSolution(sol);
-      setRevealedSteps(1);
     } catch {
       setSolutionError('Could not load the full solution right now. Please try again.');
     } finally {
@@ -611,7 +609,7 @@ export function AcademicWorkspace({
           <p className="hand text-[1.55rem] text-[#1f3a60]">Step-by-step solution</p>
 
           <div className="space-y-4">
-            {fullSolution.steps.slice(0, revealedSteps).map((step) => (
+            {fullSolution.steps.map((step) => (
               <div key={step.stepNumber} className="space-y-0.5">
                 <div className="handwritten-ink text-[1.3rem] sm:text-[1.48rem] leading-relaxed flex flex-wrap items-baseline gap-x-2">
                   <span className="opacity-75 text-[1.15rem]">Step {step.stepNumber}:</span>
@@ -624,35 +622,23 @@ export function AcademicWorkspace({
             ))}
           </div>
 
-          {revealedSteps < fullSolution.steps.length ? (
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => setRevealedSteps((r) => Math.min(fullSolution.steps.length, r + 1))}
-                className="ms-btn-primary px-5 py-2 text-[0.92rem]"
-              >
-                Next step →
-              </button>
-            </div>
-          ) : (
-            <div className="pt-4 mt-2 border-t border-dashed border-rule space-y-3">
-              {fullSolution.finalAnswerLatex && (
-                <div className="handwritten-ink">
-                  <span className="block text-[1.15rem] opacity-75 mb-1">Final answer:</span>
-                  <span className="final-answer-box text-[1.35rem] sm:text-[1.55rem]">
-                    <MathFormula expr={fullSolution.finalAnswerLatex} />
-                  </span>
-                </div>
-              )}
+          <div className="pt-4 mt-2 border-t border-dashed border-rule space-y-3">
+            {fullSolution.finalAnswerLatex && (
+              <div className="handwritten-ink">
+                <span className="block text-[1.15rem] opacity-75 mb-1">Final answer:</span>
+                <span className="final-answer-box text-[1.35rem] sm:text-[1.55rem]">
+                  <MathFormula expr={fullSolution.finalAnswerLatex} />
+                </span>
+              </div>
+            )}
 
-              <p
-                className="handwritten-ink text-[1.18rem] sm:text-[1.28rem]"
-                style={{ color: fullSolution.verification.verified ? '#2c6e31' : '#6b4e00' }}
-              >
-                {fullSolution.verification.checkText}
-              </p>
-            </div>
-          )}
+            <p
+              className="handwritten-ink text-[1.18rem] sm:text-[1.28rem]"
+              style={{ color: fullSolution.verification.verified ? '#2c6e31' : '#6b4e00' }}
+            >
+              {fullSolution.verification.checkText}
+            </p>
+          </div>
         </div>
       )}
     </section>
