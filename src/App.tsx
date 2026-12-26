@@ -326,11 +326,11 @@ export default function App() {
             <section className="pt-6 sm:pt-9">
               <div className="relative">
                 <h1 className="display-heading relative text-[clamp(2.8rem,7.8vw,5.8rem)] leading-[0.94] text-ink">
-                  <span className="block">Good answers</span>
+                  <span className="block">Know where your</span>
                   <span className="block mt-1">
-                    deserve{' '}
+                    thinking{' '}
                     <span className="relative inline-block">
-                      <span className="swipe">more than a score.</span>
+                      <span className="swipe">goes wrong.</span>
                       <span
                         aria-hidden="true"
                         className="hidden desk:inline-flex items-center gap-1.5 ml-3 align-middle whitespace-nowrap pointer-events-none"
@@ -352,9 +352,9 @@ export default function App() {
 
               <div className="mt-7 desk:mt-9 grid grid-cols-1 items-end gap-x-12 gap-y-7 desk:grid-cols-[minmax(0,1fr)_auto]">
                 <p className="max-w-[35rem] text-[1.08rem] sm:text-[1.2rem] leading-[1.52] text-ink">
-                  Bring your handwritten work from school, college, undergraduate, or master’s courses. Marksmith reads every page against your rubric, and{' '}
+                  Upload your handwritten work. Marksmith checks your answers step by step, highlights what’s correct, catches mistakes, and{' '}
                   <strong className="font-semibold">
-                    every mark points at the exact words or steps that earned it.
+                    shows you exactly what’s missing.
                   </strong>
                 </p>
 

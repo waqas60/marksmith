@@ -4,9 +4,9 @@
   <img src="public/marksmith-logo.jpg" alt="Marksmith logo" width="84" />
 </p>
 
-**Good answers deserve more than a score.**
+**Know where your thinking goes wrong.**
 
-Marksmith is an academic marking studio for students from school through master's degree. Students configure their academic level, subject, and assessment format, capture multi-page handwritten work, inspect and confirm extracted content alongside the marking rubric, receive evidence-linked annotations, and revise their work with a focused Urdu or English tutor.
+Upload your handwritten work. Marksmith checks your answers step by step, highlights what's correct, catches mistakes, and shows you exactly what's missing.
 
 ## Supported Academic Levels
 
