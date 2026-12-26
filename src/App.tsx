@@ -223,11 +223,12 @@ export default function App() {
     setErrorBanner(null);
     setExtractionError(null);
     setIsExtracting(true);
+    setIsEvaluating(true);
     setView('review');
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
     try {
-      await loadProposedRubric();
+      const proposed = await loadProposedRubric();
       const res = await extractPages({
         pages: pages.map((p) => ({
           id: p.id,
@@ -239,10 +240,44 @@ export default function App() {
         assessmentType,
         questionText,
       });
+      const resolvedQ = questionText.trim() || res.questionText || 'Submitted work';
       if (!questionText.trim() && res.questionText) setQuestionText(res.questionText);
       setItems(res.items);
       setNeedsReview(res.needsStudentReview);
       setReviewReason(res.reviewReason);
+
+      // Jump straight to the marked workspace (user can still click Edit submission anytime)
+      const result = await evaluateSubmission({
+        academicLevel,
+        subject,
+        assessmentType,
+        questionText: resolvedQ,
+        officialRubricText: officialRubricText.trim() || undefined,
+        rubric: proposed?.criteria?.length ? proposed : undefined,
+        items: res.items,
+      });
+      setAssessment(result);
+      setAppliedRevisions([]);
+      const id = submissionId || `sub-${Date.now()}`;
+      setSubmissionId(id);
+      setSaved(
+        saveSubmissionLocally({
+          id,
+          title: resolvedQ,
+          createdAt: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+          academicLevelLabel: result.academicLevel.label,
+          subjectLabel: result.subject.label,
+          assessmentTypeLabel: result.assessmentType.label,
+          pagesCount: Math.max(1, pages.length),
+          summaryLine: result.summary.summaryLine,
+          revisionsCount: 0,
+          assessment: result,
+          items: res.items,
+          appliedRevisions: [],
+        })
+      );
+      setView('workspace');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setExtractionError(
         err instanceof Error
@@ -264,6 +299,7 @@ export default function App() {
       }
     } finally {
       setIsExtracting(false);
+      setIsEvaluating(false);
     }
   };
 

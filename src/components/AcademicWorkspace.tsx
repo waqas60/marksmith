@@ -305,15 +305,6 @@ export function AcademicWorkspace({
       {/* Studio top meta bar */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 mono text-[0.72rem] uppercase tracking-[0.09em] text-olive">
-            <span>{assessment.academicLevel.label}</span>
-            <span>·</span>
-            <span>{assessment.subject.label}</span>
-            <span>·</span>
-            <span>{assessment.assessmentType.label}</span>
-            <span>·</span>
-            <span>{assessment.engineTrace.pagesAnalyzed} page(s)</span>
-          </div>
           <h1 className="editorial text-[1.75rem] sm:text-[2.25rem] text-ink leading-tight max-w-[52rem]">
             {assessment.questionText}
           </h1>
@@ -332,19 +323,6 @@ export function AcademicWorkspace({
             {copiedSummary ? 'Copied' : 'Copy summary'}
           </button>
         </div>
-      </div>
-
-      {/* Transparent disclaimer bar */}
-      <div className="px-4 py-2.5 rounded border border-border bg-surface text-[0.8rem] text-olive flex flex-wrap items-center justify-between gap-2">
-        <span>
-          <strong className="text-ink">
-            {assessment.rubric.source === 'official' ? 'Official rubric:' : 'AI-generated rubric:'}
-          </strong>{' '}
-          {assessment.summary.disclaimer}
-        </span>
-        <span className="mono text-[0.72rem] shrink-0">
-          {assessment.engineTrace.usedDeterministicMath ? 'Math verified by code' : 'Rubric-based mode'}
-        </span>
       </div>
 
       {/* Mobile pane switcher */}

@@ -546,30 +546,6 @@ export function MultiPageScanner({
                   <button
                     type="button"
                     disabled={processing}
-                    onClick={() => void rotatePage(selectedPage)}
-                    className="ms-btn-secondary px-2.5 py-1.5 text-[0.8rem]"
-                  >
-                    <RotateCw className="w-3.5 h-3.5" /> Rotate
-                  </button>
-                  <button
-                    type="button"
-                    disabled={processing}
-                    onClick={() => void openCrop(selectedPage)}
-                    className="ms-btn-secondary px-2.5 py-1.5 text-[0.8rem]"
-                  >
-                    <Crop className="w-3.5 h-3.5" /> Crop
-                  </button>
-                  <button
-                    type="button"
-                    disabled={processing}
-                    onClick={() => void toggleEnhance(selectedPage)}
-                    className="ms-btn-secondary px-2.5 py-1.5 text-[0.8rem]"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" /> {selectedPage.enhanced ? 'Contrast on' : 'Contrast off'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={processing}
                     onClick={() => {
                       setReplaceTargetId(selectedPage.id);
                       replaceInputRef.current?.click();
@@ -589,10 +565,7 @@ export function MultiPageScanner({
                 />
               </div>
 
-              <div className="mt-5 pt-4 border-t border-border flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[0.82rem] text-olive">
-                  Confirm reading order before extracting text.
-                </span>
+              <div className="mt-5 pt-4 border-t border-border flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   disabled={processing || pages.length === 0}
@@ -602,7 +575,7 @@ export function MultiPageScanner({
                   }}
                   className="ms-btn-primary px-6 py-2.5"
                 >
-                  Use {pages.length} {pages.length === 1 ? 'page' : 'pages'} & review
+                  Mark {pages.length} {pages.length === 1 ? 'page' : 'pages'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>

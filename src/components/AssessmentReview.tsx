@@ -48,7 +48,6 @@ export function AssessmentReview({
   onBack,
 }: AssessmentReviewProps) {
   const [activePageIdx, setActivePageIdx] = useState(0);
-  const [tab, setTab] = useState<'content' | 'rubric'>('content');
 
   const updateItem = (id: string, patch: Partial<ExtractedItem>) => {
     onChangeItems(
@@ -118,22 +117,14 @@ export function AssessmentReview({
 
   return (
     <section className="studio-fade max-w-[76rem] mx-auto pt-8 pb-20">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
-        <div>
-          <p className="mono text-[0.74rem] uppercase tracking-[0.12em] text-olive mb-1.5">
-            Step 3 of 4 · Review & rubric
-          </p>
-          <h1 className="editorial text-[2.1rem] sm:text-[2.7rem] text-ink leading-[1.08]">
-            Confirm your submission before marking
-          </h1>
-          <p className="text-olive mt-2 max-w-[44rem]">
-            Correct any misread signs, equations, words, or code. Review the marking criteria below so you know exactly what Marksmith evaluates against.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <span className="mono text-[0.74rem] uppercase tracking-[0.12em] text-olive">
+          Edit extracted work
+        </span>
         <button
           type="button"
           onClick={onBack}
-          className="text-[0.88rem] text-olive hover:text-ink underline underline-offset-4 cursor-pointer"
+          className="text-[0.88rem] text-olive hover:text-ink underline underline-offset-4 cursor-pointer bg-transparent border-0 p-0"
         >
           ← Back
         </button>
@@ -142,10 +133,7 @@ export function AssessmentReview({
       {isExtracting ? (
         <div className="studio-sheet p-12 text-center space-y-2">
           <p className="editorial text-[1.7rem] text-ink">
-            Extracting {pages.length} {pages.length === 1 ? 'page' : 'pages'} in reading order…
-          </p>
-          <p className="text-olive text-[0.94rem]">
-            Reading equations, prose, code, and diagrams with confidence scores. Original pages remain preserved.
+            Reading and marking {pages.length} {pages.length === 1 ? 'page' : 'pages'}…
           </p>
         </div>
       ) : (
@@ -214,36 +202,8 @@ export function AssessmentReview({
               </div>
             )}
 
-            {/* Tabs */}
-            <div className="flex gap-2 border-b border-border pb-2">
-              <button
-                type="button"
-                onClick={() => setTab('content')}
-                className={`px-3.5 py-1.5 rounded text-[0.86rem] font-semibold cursor-pointer ${
-                  tab === 'content' ? 'bg-ink text-surface' : 'text-olive hover:text-ink'
-                }`}
-              >
-                Transcribed work ({validItemsCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('rubric')}
-                className={`px-3.5 py-1.5 rounded text-[0.86rem] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                  tab === 'rubric' ? 'bg-ink text-surface' : 'text-olive hover:text-ink'
-                }`}
-              >
-                {rubric.source === 'official' ? (
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                ) : (
-                  <Sparkles className="w-3.5 h-3.5" />
-                )}
-                Marking rubric ({rubric.criteria.length})
-              </button>
-            </div>
-
-            {tab === 'content' ? (
-              <div className="studio-sheet p-5 sm:p-6 space-y-5">
-                <div className="tape" aria-hidden="true" />
+            <div className="studio-sheet p-5 sm:p-6 space-y-5">
+              <div className="tape" aria-hidden="true" />
                 <div>
                   <label htmlFor="review-q" className="block mono text-[0.7rem] uppercase tracking-[0.09em] text-olive mb-1.5">
                     Question / assessment instructions
@@ -346,69 +306,8 @@ export function AssessmentReview({
                   })}
                 </div>
               </div>
-            ) : (
-              <div className="studio-sheet p-5 sm:p-6 space-y-4">
-                <div
-                  className={`p-3.5 rounded border text-[0.84rem] flex items-start gap-2.5 ${
-                    rubric.source === 'official'
-                      ? 'bg-green/10 border-green/35 text-ink'
-                      : 'bg-amber/12 border-amber/40 text-ink'
-                  }`}
-                >
-                  {rubric.source === 'official' ? (
-                    <ShieldCheck className="w-4 h-4 text-green shrink-0 mt-0.5" />
-                  ) : (
-                    <Sparkles className="w-4 h-4 text-[#8B651D] shrink-0 mt-0.5" />
-                  )}
-                  <div>
-                    <p className="font-semibold">{rubric.title}</p>
-                    <p className="text-ink/80 mt-0.5">{rubric.notice}</p>
-                  </div>
-                </div>
 
-                <div className="space-y-3">
-                  {rubric.criteria.map((c) => (
-                    <div key={c.id} className="p-3.5 rounded border border-border bg-paper/50 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[0.9rem] text-ink">{c.label}</span>
-                        <div className="flex items-center gap-2">
-                          <span className="mono text-[0.7rem] text-olive uppercase">{c.weightLabel}</span>
-                          {rubric.criteria.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => removeCriterion(c.id)}
-                              className="text-olive hover:text-red cursor-pointer"
-                              aria-label={`Remove criterion ${c.label}`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <textarea
-                        rows={2}
-                        value={c.description}
-                        onChange={(e) => updateCriterion(c.id, e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-surface border border-border rounded text-[0.84rem] focus:outline-none focus:border-ink"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={addCriterion}
-                  className="inline-flex items-center gap-1 text-[0.84rem] font-semibold text-ink hover:opacity-75 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add criterion
-                </button>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <span className="text-[0.82rem] text-olive">
-                Rubric: {rubric.source === 'official' ? 'Instructor-supplied' : 'AI-generated proposed framework'}
-              </span>
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 disabled={isEvaluating || validItemsCount === 0 || !questionText.trim()}
