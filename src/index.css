@@ -144,10 +144,22 @@ body {
       to bottom,
       transparent 0,
       transparent calc(var(--rule) - 1px),
-      #c3d5ea calc(var(--rule) - 1px),
-      #c3d5ea var(--rule)
+      rgba(182, 204, 230, 0.5) calc(var(--rule) - 1px),
+      rgba(182, 204, 230, 0.5) var(--rule)
     );
   background-position: 0 0, 0 0.75rem;
+}
+
+/* Keep KaTeX superscripts & minus signs crisp against ruled paper */
+.paper-sheet .katex {
+  color: #161512;
+  font-size: 1.08em;
+  line-height: 1.25;
+  text-shadow: 0 0 0.25px rgba(22, 21, 18, 0.45);
+}
+
+.paper-sheet .katex .msupsub .vlist {
+  text-shadow: 0 0 0.45px rgba(22, 21, 18, 0.65);
 }
 
 @media (max-width: 639px) {
@@ -164,8 +176,8 @@ body {
         to bottom,
         transparent 0,
         transparent calc(var(--rule) - 1px),
-        #c3d5ea calc(var(--rule) - 1px),
-        #c3d5ea var(--rule)
+        rgba(182, 204, 230, 0.5) calc(var(--rule) - 1px),
+        rgba(182, 204, 230, 0.5) var(--rule)
       );
   }
 }

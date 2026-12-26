@@ -271,16 +271,16 @@ export function AcademicWorkspace({
       {/* HORIZONTAL TWO-COLUMN ON DESKTOP (no heavy scrolling), SINGLE COLUMN ON MOBILE */}
       <div className="grid grid-cols-1 gap-6 desk:grid-cols-[minmax(0,1.18fr)_minmax(0,0.92fr)] items-start">
         {/* LEFT: Lined notebook paper — 1. Question + 2. Student's solution */}
-        <div className="paper-sheet paper-holes pl-9 pr-5 sm:pl-20 sm:pr-9 pt-7 pb-7 space-y-4 desk:sticky desk:top-6 min-w-0">
+        <div className="paper-sheet paper-holes pl-9 pr-5 sm:pl-20 sm:pr-9 pt-[0.75rem] pb-7 desk:sticky desk:top-6 min-w-0">
           <div className="tape" aria-hidden="true" />
 
           {/* 1. Question */}
-          <div className="type font-bold text-ink text-[1.04rem] sm:text-[1.12rem] leading-[var(--rule)]">
+          <div className="min-h-[calc(var(--rule)*2)] flex items-center text-ink text-[1.02rem] sm:text-[1.08rem] leading-[var(--rule)]">
             <SmartMathLine text={assessment.questionText} />
           </div>
 
-          {/* 2. Student's solution — highlight ONLY the first wrong step */}
-          <div className="space-y-1.5 type text-[0.98rem] sm:text-[1.04rem] leading-[var(--rule)] text-ink">
+          {/* 2. Student's solution — highlight ONLY the first wrong step, aligned cleanly inside ruled gaps */}
+          <div className="text-[1rem] sm:text-[1.06rem] text-ink">
             {assessment.findings.map((f) => {
               const rev = getRevision(f.id);
               const isFirstWrong = !solved && firstWrongFinding?.id === f.id;
@@ -291,8 +291,8 @@ export function AcademicWorkspace({
                 : '';
 
               return (
-                <div key={f.id} className="leading-[var(--rule)]">
-                  <span className={`inline-block ${hlClass}`}>
+                <div key={f.id} className="min-h-[var(--rule)] flex items-center py-0.5">
+                  <span className={`inline-block leading-snug ${hlClass}`}>
                     <SmartMathLine text={rev ? rev.revisedText : f.originalText} />
                   </span>
                 </div>
@@ -326,7 +326,7 @@ export function AcademicWorkspace({
                 <div className="studio-panel p-4 sm:p-5 space-y-1.5 border-l-4 border-l-amber">
                   <h2 className="font-bold text-ink text-[0.96rem]">Hint</h2>
                   <p className="text-ink/90 text-[0.95rem] leading-relaxed">
-                    <SmartMathLine text={currentHintText} />
+                    <SmartMathLine text={currentHintText} prose />
                   </p>
                 </div>
               )}
@@ -452,7 +452,7 @@ export function AcademicWorkspace({
                           : 'bg-ink text-surface ml-6'
                       }`}
                     >
-                      <SmartMathLine text={t.text} />
+                      <SmartMathLine text={t.text} prose />
                     </div>
                   ))}
                   {loadingTutor && (

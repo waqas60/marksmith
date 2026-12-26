@@ -1,5 +1,27 @@
 import { z } from 'zod';
 import { hasGeminiKey } from '../env.js';
+
+/**
+ * Prevents hints from spoiling signs/values (e.g. "find the correct positive values for r").
+ * When the previous step has a linear factor like (r - 2)(r - 3) = 0, rewrites to a gentle
+ * Socratic question like: "If r - 2 = 0, what is r?"
+ */
+function refineNonSpoilingHint(hint: string, prevLine: string, _currLine: string): string {
+  const trimmed = hint.trim();
+  const spoilsSign =
+    /\b(positive|negative)\s+values?\b|\bshould\s+be\s+(positive|negative)\b|\bvalues?\s+(?:for\s+\w+\s+)?(?:are|should\s+be)\s+(positive|negative)\b|\bcorrect\s+(positive|negative)\b|\bflip(?:s|ped)?\s+to\s+(positive|negative)\b/i.test(
+      trimmed
+    );
+  if (!spoilsSign) return trimmed;
+
+  const factorMatch = prevLine.match(/\(\s*([a-zA-Z])\s*([+\-−])\s*(\d+)\s*\)/);
+  if (factorMatch) {
+    const [, variable, sign, num] = factorMatch;
+    const op = sign === '+' ? '+' : '−';
+    return `If ${variable} ${op} ${num} = 0, what is ${variable}?`;
+  }
+  return 'Set one factor equal to zero and solve for the variable.';
+}
 import { runGeminiWithFallback } from '../gemini/router.js';
 import { markSolution, type StepVerdict } from '../math/engine.js';
 import type { BoundingBox } from '../schemas.js';
@@ -459,14 +481,16 @@ Strict style rules:
    - verdict: "correct", "incorrect", "partial", or "uncertain".
    - title: 2–4 short simple words (e.g. "Split the integral").
    - marginNote: 1 short simple sentence explaining what went wrong on THAT step (or "Looks good!" if right).
-   - explanation: 1–2 short sentences in simple words for "What went wrong".
+   - explanation: 1–2 short sentences in simple words for "What went wrong" — do NOT reveal the answer or tell them whether the values should be positive or negative.
      Example for ∫ x eˣ dx: "You integrated x and eˣ separately. That doesn't work when they are multiplied."
-   - correctionDirection: ONE small next step for "Hint" — NEVER give away the final answer!
+     Example for (r − 2)(r − 3) = 0 followed by r = −2, r = −3: "Check the signs when you set each factor equal to zero."
+   - correctionDirection: ONE tiny Socratic question for "Hint" — NEVER give away the final answer, NEVER say "positive values", "negative values", "should be positive", or "should be negative"!
      Example for ∫ x eˣ dx: "Use integration by parts. Start with u = x. What is dv?"
-   - hintUrdu: warm 1–2 sentence Roman Urdu hint (NO final answer!).
-   - hintEnglish: warm 1–2 sentence English hint (NO final answer!).
+     Example for (r − 2)(r − 3) = 0 followed by r = −2, r = −3: "If r - 2 = 0, what is r?"
+   - hintUrdu: warm 1–2 sentence Roman Urdu hint (NO final answer, NO spoiling signs!).
+   - hintEnglish: warm 1–2 sentence English hint (NO final answer, NO spoiling signs!).
 4. Use proper math symbols (∫, eˣ, x², −, ·) instead of ugly ASCII like "int(f*g)" or "e^x" inside prose.
-5. Never reveal the final answer in explanation, marginNote, correctionDirection, hintUrdu, hintEnglish, or nextQuestion.
+5. Never reveal the final answer or sign direction ("positive", "negative") in explanation, marginNote, correctionDirection, hintUrdu, hintEnglish, or nextQuestion.
 6. Set verifiedFinalAnswer to "" (empty string) so the answer is not spoiled prematurely.
 7. Output JSON only.`;
 
@@ -575,6 +599,17 @@ Strict style rules:
               ? String.fromCharCode(97 + misCursor++)
               : '?';
 
+          const sanitizedHint = refineNonSpoilingHint(
+            note.correctionDirection,
+            fIdx > 0 ? findings[fIdx - 1].originalText : '',
+            findings[fIdx].originalText
+          );
+          const sanitizedEnglishHint = refineNonSpoilingHint(
+            note.hintEnglish,
+            fIdx > 0 ? findings[fIdx - 1].originalText : '',
+            findings[fIdx].originalText
+          );
+
           findings[fIdx] = {
             ...findings[fIdx],
             verdict: note.verdict,
@@ -582,9 +617,9 @@ Strict style rules:
             title: note.title,
             marginNote: note.marginNote,
             explanation: note.explanation,
-            correctionDirection: note.correctionDirection,
+            correctionDirection: sanitizedHint,
             hintUrdu: note.hintUrdu,
-            hintEnglish: note.hintEnglish,
+            hintEnglish: sanitizedEnglishHint,
             needsReview: note.verdict === 'uncertain',
             tag,
           };
