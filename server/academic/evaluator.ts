@@ -1,6 +1,6 @@
-import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-import { hasGeminiKey, serverConfig } from '../env.js';
+import { hasGeminiKey } from '../env.js';
+import { runGeminiWithFallback } from '../gemini/router.js';
 import { markSolution, type StepVerdict } from '../math/engine.js';
 import type { BoundingBox } from '../schemas.js';
 import {
@@ -442,39 +442,37 @@ export async function evaluateAssessment(
 
   if (hasGeminiKey()) {
     try {
-      const ai = new GoogleGenAI({ apiKey: serverConfig.geminiApiKey });
-      const prompt = `You are a warm, sharp, expert human teacher marking a student's handwritten paper with a red pen and green/yellow/pink highlighters.
+      const prompt = `You are a kind, sharp teacher helping a student understand their work in simple, everyday words.
 
 Question asked:
 ${input.questionText}
 
-${input.officialRubricText?.trim() ? `Instructor rubric:\n${input.officialRubricText}\n` : ''}
+${input.officialRubricText?.trim() ? `Rubric:\n${input.officialRubricText}\n` : ''}
 
-Student's actual working lines (preserve IDs exactly):
+Student's solution lines (keep exact IDs):
 ${workingItems.map((it) => `- id="${it.id}": ${it.originalText}`).join('\n')}
 
-Your job — mark this like a real teacher who actually helps the student learn:
-1. Evaluate EVERY student working line in itemNotes (using the exact same id):
-   - verdict: "correct" (genuinely right), "incorrect" (contains a real mistake), "partial" (right idea / propagated from earlier mistake / missing something like +C or units), or "uncertain" (truly unreadable).
-   - title: short 2–5 word teacher label (e.g. "Split product integral", "Propagated error (+C added)").
-   - marginNote: crisp, human, red-pen note (max 14 words) explaining what went wrong or right on THAT exact line.
-   - explanation: clear, specific explanation referencing the exact formula/rule/concept involved.
-   - correctionDirection: one actionable hint pointing toward the right method WITHOUT spoiling everything unnecessarily (though naming the rule like "Integration by parts: ∫u dv = uv - ∫v du" is super helpful!).
-   - hintUrdu: warm 1–2 sentence Roman Urdu nudge.
-   - hintEnglish: warm 1–2 sentence English nudge.
-2. Build a crisp checklist of 3 to 5 key ideas/steps expected for THIS exact question:
-   - Each item has num ("1", "2", "3"...), short label (3–7 words, e.g. "Recognized integration by parts", "Chose u = x and dv = e^x dx", "Included constant + C"), status ("got_it" or "not_yet").
-   - Be HONEST and accurate! Mark "got_it" ONLY if the student actually did it on the page.
-3. List any specific misconceptions in misconceptions (letter "a", "b", ..., short crisp label like "Treats ∫(f·g) as ∫f · ∫g", plus 1-sentence explanation and linkedFindingId if matching an item id).
-4. Write nextQuestion: ONE specific, motivating teacher follow-up question targeting the biggest missing step or mistake.
-5. Do NOT use robotic filler, bureaucratic rubric jargon, or say "I cannot verify" when you clearly know the math/science/concept! Only say uncertain if the handwriting itself is unreadable or genuinely ambiguous.
-6. Set verifiedFinalAnswer to the concise correct final answer (e.g. "(x - 1)e^x + C") so the teacher summary stays helpful.
+Strict style rules:
+1. Focus on ONE mistake at a time (the FIRST wrong step).
+2. Keep every sentence short, warm, friendly, and encouraging.
+3. For each student line in itemNotes:
+   - verdict: "correct", "incorrect", "partial", or "uncertain".
+   - title: 2–4 short simple words (e.g. "Split the integral").
+   - marginNote: 1 short simple sentence explaining what went wrong on THAT step (or "Looks good!" if right).
+   - explanation: 1–2 short sentences in simple words for "What went wrong".
+     Example for ∫ x eˣ dx: "You integrated x and eˣ separately. That doesn't work when they are multiplied."
+   - correctionDirection: ONE small next step for "Hint" — NEVER give away the final answer!
+     Example for ∫ x eˣ dx: "Use integration by parts. Start with u = x. What is dv?"
+   - hintUrdu: warm 1–2 sentence Roman Urdu hint (NO final answer!).
+   - hintEnglish: warm 1–2 sentence English hint (NO final answer!).
+4. Use proper math symbols (∫, eˣ, x², −, ·) instead of ugly ASCII like "int(f*g)" or "e^x" inside prose.
+5. Never reveal the final answer in explanation, marginNote, correctionDirection, hintUrdu, hintEnglish, or nextQuestion.
+6. Set verifiedFinalAnswer to "" (empty string) so the answer is not spoiled prematurely.
 7. Output JSON only.`;
 
-      const interaction = await ai.interactions.create({
-        model: serverConfig.geminiModel,
+      const raw = await runGeminiWithFallback({
         input: prompt,
-        response_format: {
+        responseFormat: {
           type: 'text',
           mime_type: 'application/json',
           schema: {
@@ -532,10 +530,9 @@ Your job — mark this like a real teacher who actually helps the student learn:
             required: ['itemNotes', 'checklist', 'misconceptions', 'nextQuestion', 'missingPoints', 'strengths', 'depthAssessmentNote'],
           },
         },
-        store: false,
+        timeoutMs: 28_000,
       });
 
-      const raw = interaction.output_text?.trim() || '';
       const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
       const parsed = GeminiTeacherSchema.safeParse(JSON.parse(cleaned));
 

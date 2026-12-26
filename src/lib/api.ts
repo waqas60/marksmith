@@ -195,3 +195,49 @@ export async function requestTutorHint(payload: {
   );
   return data.hint;
 }
+
+export interface FullSolutionStep {
+  stepNumber: number;
+  latex: string;
+  explanation: string;
+}
+
+export interface FullSolutionResponse {
+  questionText: string;
+  steps: FullSolutionStep[];
+  finalAnswerLatex: string;
+  finalAnswerPlain: string;
+  verification: {
+    verified: boolean;
+    checkText: string;
+    method: 'integral_differentiation' | 'equation_substitution' | 'derivative_match' | 'unverified';
+  };
+}
+
+export async function fetchFullSolution(questionText: string): Promise<FullSolutionResponse> {
+  const data = await handleJson<{ solution: FullSolutionResponse }>(
+    await fetch('/api/solution/full', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questionText }),
+    })
+  );
+  return data.solution;
+}
+
+export async function checkRetryAttempt(payload: {
+  questionText: string;
+  previousWrong: string;
+  attempt: string;
+}): Promise<{ status: 'correct' | 'partial' | 'wrong'; feedback: string; hint: string }> {
+  const data = await handleJson<{
+    result: { status: 'correct' | 'partial' | 'wrong'; feedback: string; hint: string };
+  }>(
+    await fetch('/api/solution/check-attempt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  );
+  return data.result;
+}

@@ -1,5 +1,5 @@
-import { GoogleGenAI } from '@google/genai';
-import { hasGeminiKey, serverConfig } from '../env.js';
+import { hasGeminiKey } from '../env.js';
+import { runGeminiWithFallback } from './router.js';
 import { ExtractedProblemSchema, type ExtractedProblem } from '../schemas.js';
 import {
   getAcademicLevel,
@@ -155,7 +155,6 @@ export async function extractHandwritingFromImage(
   }
 
   const { mimeType, base64 } = parseDataUrl(imageDataUrl);
-  const ai = new GoogleGenAI({ apiKey: serverConfig.geminiApiKey });
   const levelLabel = meta?.academicLevel ? getAcademicLevel(meta.academicLevel).label : 'Academic';
   const subjectLabel = meta?.subject ? getSubjectProfile(meta.subject).label : 'General';
   const typeLabel = meta?.assessmentType ? getAssessmentTypeProfile(meta.assessmentType).label : 'Written work';
@@ -163,9 +162,8 @@ export async function extractHandwritingFromImage(
 
   let rawText = '';
   try {
-    const interaction = await ai.interactions.create({
-      model: serverConfig.geminiModel,
-      system_instruction: EXTRACTION_SYSTEM_PROMPT,
+    rawText = await runGeminiWithFallback({
+      systemInstruction: EXTRACTION_SYSTEM_PROMPT,
       input: [
         {
           type: 'text',
@@ -177,21 +175,19 @@ export async function extractHandwritingFromImage(
           mime_type: mimeType as 'image/png' | 'image/jpeg' | 'image/webp',
         },
       ],
-      response_format: {
+      responseFormat: {
         type: 'text',
         mime_type: 'application/json',
         schema: JSON_SCHEMA,
       },
-      store: false,
+      timeoutMs: 30_000,
     });
-
-    rawText = interaction.output_text ?? '';
   } catch (err) {
-    const detail = err instanceof Error ? err.message : 'Unknown Gemini API error';
+    const detail = err instanceof Error ? err.message : 'Unable to read image right now.';
     throw new ExtractionError(
-      `Could not read page ${pageNum} with Gemini right now: ${detail}`,
+      `Could not read page ${pageNum} right now: ${detail}`,
       502,
-      'GEMINI_UPSTREAM_ERROR'
+      'EXTRACTION_ERROR'
     );
   }
 

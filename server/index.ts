@@ -9,6 +9,8 @@ import {
   SUBJECTS,
 } from './academic/catalog.js';
 import { evaluateAssessment, evaluateWrittenRevision } from './academic/evaluator.js';
+import { generateFullSolution } from './solution/full.js';
+import { runGeminiWithFallback } from './gemini/router.js';
 import { hasGeminiKey, hasNeuVoiceConfig, serverConfig } from './env.js';
 import {
   ExtractionError,
@@ -217,6 +219,80 @@ app.post('/api/assessment/correct-written', (req, res) => {
   }
   const verification = evaluateWrittenRevision(parsed.data);
   res.json({ verification });
+});
+
+// Generate step-by-step handwritten solution with backend final-answer verification
+app.post('/api/solution/full', async (req, res) => {
+  const questionText = typeof req.body?.questionText === 'string' ? req.body.questionText.trim() : '';
+  if (questionText.length < 2) {
+    res.status(400).json({ error: 'Question is required.', code: 'INVALID_REQUEST' });
+    return;
+  }
+  try {
+    const solution = await generateFullSolution(questionText);
+    res.json({ solution });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to generate solution right now.';
+    res.status(500).json({ error: msg, code: 'SOLUTION_ERROR' });
+  }
+});
+
+// Check a student's "Try again" attempt with friendly short feedback (no answer spoiled!)
+app.post('/api/solution/check-attempt', async (req, res) => {
+  const questionText = typeof req.body?.questionText === 'string' ? req.body.questionText.trim() : '';
+  const attempt = typeof req.body?.attempt === 'string' ? req.body.attempt.trim() : '';
+  const previousWrong = typeof req.body?.previousWrong === 'string' ? req.body.previousWrong.trim() : '';
+  if (!questionText || !attempt) {
+    res.status(400).json({ error: 'Please enter your attempt first.', code: 'INVALID_REQUEST' });
+    return;
+  }
+
+  // Try silent Gemini-assisted check for any subject/calculus/prose attempt
+  if (hasGeminiKey()) {
+    try {
+      const raw = await runGeminiWithFallback({
+        input: `You are a friendly teacher checking a student's retry attempt.
+Question: ${questionText}
+Previous wrong step: ${previousWrong}
+Student's new attempt: ${attempt}
+
+Return JSON only:
+{
+  "status": "correct" | "partial" | "wrong",
+  "feedback": "1-2 short, warm, encouraging sentences in simple words. Do NOT reveal the final answer if still wrong or partial.",
+  "hint": "One tiny next step (empty string if status is correct). Use proper math symbols like ∫, eˣ, x²."
+}`,
+        responseFormat: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              status: { type: 'string', enum: ['correct', 'partial', 'wrong'] },
+              feedback: { type: 'string' },
+              hint: { type: 'string' },
+            },
+            required: ['status', 'feedback', 'hint'],
+          },
+        },
+        timeoutMs: 20_000,
+      });
+      const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+      const parsed = JSON.parse(cleaned) as { status: 'correct' | 'partial' | 'wrong'; feedback: string; hint: string };
+      res.json({ result: parsed });
+      return;
+    } catch {
+      // Fall through cleanly
+    }
+  }
+
+  res.json({
+    result: {
+      status: attempt.toLowerCase() !== previousWrong.toLowerCase() ? 'partial' : 'wrong',
+      feedback: 'Good effort! Compare your step carefully against the hint above.',
+      hint: 'Check each rule or sign one step at a time.',
+    },
+  });
 });
 
 // Deterministic math marking (preserved)
