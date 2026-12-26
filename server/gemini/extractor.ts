@@ -1,6 +1,14 @@
 import { GoogleGenAI } from '@google/genai';
 import { hasGeminiKey, serverConfig } from '../env.js';
 import { ExtractedProblemSchema, type ExtractedProblem } from '../schemas.js';
+import {
+  getAcademicLevel,
+  getAssessmentTypeProfile,
+  getSubjectProfile,
+  type AcademicLevelId,
+  type AssessmentTypeId,
+  type SubjectId,
+} from '../academic/catalog.js';
 
 export class ExtractionError extends Error {
   status: number;
@@ -13,25 +21,26 @@ export class ExtractionError extends Error {
   }
 }
 
-const EXTRACTION_SYSTEM_PROMPT = `You are a meticulous mathematics handwriting transcription engine for Marksmith.
-Your job is ONLY to read and transcribe the handwritten mathematical solution from the photograph—do NOT solve or correct the student's mistakes. Preserve the student's actual written errors faithfully (e.g., if the student wrote "3x = 12 - 6", transcribe "3x = 12 - 6", NOT "3x = 12 + 6").
+const EXTRACTION_SYSTEM_PROMPT = `You are a meticulous academic handwriting and document transcription engine for Marksmith.
+Your job is ONLY to read and transcribe the student's actual submission from the page image—do NOT solve, improve, or fix any mistakes. Preserve every error, missing unit, crossed-out assumption, or incomplete line faithfully.
 
-Return ONLY a single JSON object matching this exact schema:
+Return ONLY a single JSON object matching this schema:
 {
   "problem": {
-    "originalText": "string (e.g. Solve 3(x - 2) = 12)",
-    "normalizedExpression": "string (ASCII math with explicit * like 3*(x-2)=12)",
-    "variable": "string (e.g. x)",
+    "originalText": "string (question or heading visible on this page, or 'Continued from previous page')",
+    "normalizedExpression": "string (ASCII math if equation, else plain text)",
+    "variable": "optional string",
     "taskType": "solve" | "simplify" | "rearrange" | "differentiate" | "unknown"
   },
   "steps": [
     {
       "id": "step-1",
-      "originalText": "exact line written by student",
-      "normalizedExpression": "normalized ASCII math (e.g. 3*x-6=12)",
+      "originalText": "exact line, paragraph, equation, or code block written by student",
+      "normalizedExpression": "normalized ASCII math if equation/step, else same text",
       "confidence": 0.0 to 1.0,
       "boundingBox": { "x": 0..1, "y": 0..1, "width": 0..1, "height": 0..1 },
-      "ambiguousSymbols": ["optional list of unclear symbols"],
+      "kind": "math_step" | "text_paragraph" | "code_block" | "equation" | "diagram_note",
+      "ambiguousSymbols": ["optional unclear symbols/words"],
       "note": "optional brief transcription warning"
     }
   ],
@@ -41,11 +50,13 @@ Return ONLY a single JSON object matching this exact schema:
 }
 
 Rules:
-1. Bounding boxes must be normalized fractions (0 to 1) relative to the image width and height.
-2. Reading order must match the student's working from top to bottom.
-3. If any sign, digit, exponent, or bracket is blurry or ambiguous, lower confidence below 0.72, list it in ambiguousSymbols, and set needsStudentReview to true.
-4. Do NOT output markdown code fences or prose outside the JSON object.
-5. Never invent missing steps that are not visible on the page.`;
+1. Bounding boxes must be normalized fractions (0 to 1) relative to page width and height.
+2. Preserve exact reading order from top to bottom.
+3. For prose essays, lab reports, or written explanations, group coherent sentences/paragraphs cleanly into steps with kind="text_paragraph".
+4. For code or pseudocode, preserve indentation/lines with kind="code_block".
+5. For diagrams, add a brief description with kind="diagram_note" and lower confidence below 0.72 so the student verifies it.
+6. Whenever handwriting, signs, digits, or words are blurry or ambiguous, lower confidence below 0.72 and set needsStudentReview to true.
+7. Output JSON only.`;
 
 const JSON_SCHEMA = {
   type: 'object',
@@ -81,6 +92,10 @@ const JSON_SCHEMA = {
               height: { type: 'number' },
             },
             required: ['x', 'y', 'width', 'height'],
+          },
+          kind: {
+            type: 'string',
+            enum: ['math_step', 'text_paragraph', 'code_block', 'equation', 'diagram_note'],
           },
           ambiguousSymbols: { type: 'array', items: { type: 'string' } },
           note: { type: 'string' },
@@ -122,10 +137,18 @@ function stripJsonFences(raw: string): string {
     .trim();
 }
 
-export async function extractHandwritingFromImage(imageDataUrl: string): Promise<ExtractedProblem> {
+export async function extractHandwritingFromImage(
+  imageDataUrl: string,
+  meta?: {
+    academicLevel?: AcademicLevelId;
+    subject?: SubjectId;
+    assessmentType?: AssessmentTypeId;
+    pageNumber?: number;
+  }
+): Promise<ExtractedProblem> {
   if (!hasGeminiKey()) {
     throw new ExtractionError(
-      'Handwriting extraction requires GEMINI_API_KEY on the server. Add it to .env to analyze photos, or enter/edit steps manually and try our built-in samples.',
+      'Automatic page extraction requires GEMINI_API_KEY on the server. Add it to .env to read uploaded photos automatically, or enter/edit the transcribed lines manually.',
       503,
       'GEMINI_NOT_CONFIGURED'
     );
@@ -133,6 +156,10 @@ export async function extractHandwritingFromImage(imageDataUrl: string): Promise
 
   const { mimeType, base64 } = parseDataUrl(imageDataUrl);
   const ai = new GoogleGenAI({ apiKey: serverConfig.geminiApiKey });
+  const levelLabel = meta?.academicLevel ? getAcademicLevel(meta.academicLevel).label : 'Academic';
+  const subjectLabel = meta?.subject ? getSubjectProfile(meta.subject).label : 'General';
+  const typeLabel = meta?.assessmentType ? getAssessmentTypeProfile(meta.assessmentType).label : 'Written work';
+  const pageNum = meta?.pageNumber || 1;
 
   let rawText = '';
   try {
@@ -142,7 +169,7 @@ export async function extractHandwritingFromImage(imageDataUrl: string): Promise
       input: [
         {
           type: 'text',
-          text: 'Transcribe the math problem and every handwritten step from this photograph. Preserve mistakes exactly as written.',
+          text: `Context: ${levelLabel} | ${subjectLabel} | ${typeLabel} | Page ${pageNum}. Transcribe verbatim without fixing mistakes.`,
         },
         {
           type: 'image',
@@ -162,7 +189,7 @@ export async function extractHandwritingFromImage(imageDataUrl: string): Promise
   } catch (err) {
     const detail = err instanceof Error ? err.message : 'Unknown Gemini API error';
     throw new ExtractionError(
-      `Could not read the image with Gemini right now: ${detail}`,
+      `Could not read page ${pageNum} with Gemini right now: ${detail}`,
       502,
       'GEMINI_UPSTREAM_ERROR'
     );
@@ -170,7 +197,7 @@ export async function extractHandwritingFromImage(imageDataUrl: string): Promise
 
   if (!rawText.trim()) {
     throw new ExtractionError(
-      'Gemini returned an empty response. Please try a clearer, better-lit photo or enter your steps manually.',
+      `Gemini returned an empty response for page ${pageNum}. Try a clearer photo or enter text manually.`,
       502,
       'EMPTY_AI_RESPONSE'
     );
@@ -181,7 +208,7 @@ export async function extractHandwritingFromImage(imageDataUrl: string): Promise
     parsedJson = JSON.parse(stripJsonFences(rawText));
   } catch {
     throw new ExtractionError(
-      'The handwriting reader returned malformed JSON. Please retry or review your steps manually.',
+      `The handwriting reader returned malformed JSON for page ${pageNum}. Please retry or transcribe manually.`,
       502,
       'INVALID_AI_JSON'
     );
@@ -190,22 +217,80 @@ export async function extractHandwritingFromImage(imageDataUrl: string): Promise
   const validated = ExtractedProblemSchema.safeParse(parsedJson);
   if (!validated.success) {
     throw new ExtractionError(
-      'The handwriting reader returned an unexpected format. Please retry with a clearer photo.',
+      `The handwriting reader returned an unexpected format for page ${pageNum}. Please retry with a clearer photo.`,
       502,
       'SCHEMA_VALIDATION_FAILED'
     );
   }
 
-  // Flag student review if any step has low confidence
   const hasUncertainStep = validated.data.steps.some((step) => step.confidence < 0.72);
   return {
     ...validated.data,
+    steps: validated.data.steps.map((s, idx) => ({
+      ...s,
+      id: `p${pageNum}-s${idx + 1}`,
+      pageNumber: pageNum,
+    })),
     needsStudentReview: validated.data.needsStudentReview || hasUncertainStep,
   };
 }
 
 /**
- * Exposed purely for unit testing AI response validation cleanly without hitting network.
+ * Extracts multiple ordered pages sequentially so page reading order is strictly preserved.
+ */
+export async function extractMultiplePages(input: {
+  pages: Array<{ id: string; pageNumber: number; imageDataUrl: string }>;
+  academicLevel: AcademicLevelId;
+  subject: SubjectId;
+  assessmentType: AssessmentTypeId;
+  questionText?: string;
+}): Promise<{
+  questionText: string;
+  items: ExtractedProblem['steps'];
+  needsStudentReview: boolean;
+  reviewReason?: string;
+  pageSummaries: Array<{ pageNumber: number; itemCount: number; needsReview: boolean }>;
+}> {
+  const ordered = [...input.pages].sort((a, b) => a.pageNumber - b.pageNumber);
+  const allItems: ExtractedProblem['steps'] = [];
+  const pageSummaries: Array<{ pageNumber: number; itemCount: number; needsReview: boolean }> = [];
+  let detectedQuestion = input.questionText?.trim() || '';
+  let anyReview = false;
+  const reasons: string[] = [];
+
+  for (const page of ordered) {
+    const res = await extractHandwritingFromImage(page.imageDataUrl, {
+      academicLevel: input.academicLevel,
+      subject: input.subject,
+      assessmentType: input.assessmentType,
+      pageNumber: page.pageNumber,
+    });
+    if (!detectedQuestion && res.problem.originalText && !/continued from/i.test(res.problem.originalText)) {
+      detectedQuestion = res.problem.originalText;
+    }
+    allItems.push(...res.steps);
+    pageSummaries.push({
+      pageNumber: page.pageNumber,
+      itemCount: res.steps.length,
+      needsReview: res.needsStudentReview,
+    });
+    if (res.needsStudentReview) {
+      anyReview = true;
+      if (res.reviewReason) reasons.push(`Page ${page.pageNumber}: ${res.reviewReason}`);
+    }
+  }
+
+  return {
+    questionText: detectedQuestion || 'Submitted question',
+    items: allItems,
+    needsStudentReview: anyReview,
+    reviewReason: reasons.length > 0 ? reasons.join(' | ') : undefined,
+    pageSummaries,
+  };
+}
+
+/**
+ * Exposed purely for unit testing AI response validation cleanly without network calls.
  */
 export function validateExtractionPayload(rawText: string): ExtractedProblem {
   const cleaned = stripJsonFences(rawText);

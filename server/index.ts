@@ -1,14 +1,28 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import {
+  ACADEMIC_LEVELS,
+  ASSESSMENT_TYPES,
+  buildProposedRubric,
+  SUBJECTS,
+} from './academic/catalog.js';
+import { evaluateAssessment, evaluateWrittenRevision } from './academic/evaluator.js';
 import { hasGeminiKey, hasNeuVoiceConfig, serverConfig } from './env.js';
-import { ExtractionError, extractHandwritingFromImage } from './gemini/extractor.js';
+import {
+  ExtractionError,
+  extractHandwritingFromImage,
+  extractMultiplePages,
+} from './gemini/extractor.js';
 import { markSolution, verifyCorrection } from './math/engine.js';
-import { SAMPLE_SHEETS } from './math/samples.js';
 import {
   CorrectStepRequestSchema,
+  CorrectWrittenRequestSchema,
+  EvaluateAssessmentRequestSchema,
+  ExtractPagesRequestSchema,
   ExtractRequestSchema,
   MarkSolutionRequestSchema,
+  ProposeRubricRequestSchema,
   TutorHintRequestSchema,
   TutorSessionRequestSchema,
 } from './schemas.js';
@@ -20,30 +34,91 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const tutorProvider = createUrduTutorProvider();
 
-// Accept reasonable base64 image payloads for single-page scans (never persists to disk)
-app.use(express.json({ limit: '12mb' }));
+// Support multi-page base64 submissions in memory (never written to disk)
+app.use(express.json({ limit: '40mb' }));
 
-// Health & honest capability flags (never exposes secrets)
+// Health & honest capability flags
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'marksmith',
     capabilities: {
       geminiHandwritingExtraction: hasGeminiKey(),
+      geminiAcademicAnalysis: hasGeminiKey(),
       geminiUrduTextTutor: hasGeminiKey(),
       neuUrduRealtimeVoice: hasNeuVoiceConfig(),
       deterministicMathEngine: true,
+      multiPageSubmissions: true,
     },
     disclosure: NEU_RECORDING_DISCLOSURE,
   });
 });
 
-// Built-in verified sample sheets
-app.get('/api/samples', (_req, res) => {
-  res.json({ samples: SAMPLE_SHEETS });
+// Academic catalog: levels, subjects, assessment types
+app.get('/api/catalog', (_req, res) => {
+  res.json({
+    levels: ACADEMIC_LEVELS,
+    subjects: SUBJECTS,
+    assessmentTypes: ASSESSMENT_TYPES,
+  });
 });
 
-// POST /api/scan/extract — Server-side Gemini handwriting extraction
+// Proposed AI-generated assessment framework (editable before marking)
+app.post('/api/rubric/propose', (req, res) => {
+  const parsed = ProposeRubricRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid rubric proposal request.', code: 'INVALID_REQUEST' });
+    return;
+  }
+  const { academicLevel, subject, assessmentType, officialRubricText } = parsed.data;
+  if (officialRubricText?.trim()) {
+    const lines = officialRubricText
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^[\s\-•*\d.)]+/, '').trim())
+      .filter((l) => l.length >= 6);
+    res.json({
+      rubric: {
+        source: 'official',
+        title: 'Instructor-supplied rubric',
+        notice: 'Following the official criteria you supplied.',
+        criteria: (lines.length ? lines.slice(0, 8) : [officialRubricText.trim()]).map((line, i) => ({
+          id: `official-${i + 1}`,
+          label: line.length > 52 ? `${line.slice(0, 50).trim()}…` : line,
+          description: line,
+          weightLabel: 'Supplied',
+          source: 'official',
+          requiredAtLevel: academicLevel,
+        })),
+      },
+    });
+    return;
+  }
+  res.json({ rubric: buildProposedRubric(academicLevel, subject, assessmentType) });
+});
+
+// Multi-page extraction preserving reading order
+app.post('/api/scan/extract-pages', async (req, res) => {
+  const parsed = ExtractPagesRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid pages payload.',
+      code: 'INVALID_REQUEST',
+    });
+    return;
+  }
+  try {
+    const result = await extractMultiplePages(parsed.data);
+    res.json({ extraction: result });
+  } catch (err) {
+    if (err instanceof ExtractionError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    res.status(500).json({ error: 'Unexpected error while reading pages.', code: 'INTERNAL_ERROR' });
+  }
+});
+
+// Single-page extraction (preserved)
 app.post('/api/scan/extract', async (req, res) => {
   const parsed = ExtractRequestSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -53,23 +128,55 @@ app.post('/api/scan/extract', async (req, res) => {
     });
     return;
   }
-
   try {
-    const extraction = await extractHandwritingFromImage(parsed.data.imageDataUrl);
+    const extraction = await extractHandwritingFromImage(parsed.data.imageDataUrl, {
+      academicLevel: parsed.data.academicLevel,
+      subject: parsed.data.subject,
+      assessmentType: parsed.data.assessmentType,
+      pageNumber: parsed.data.pageNumber,
+    });
     res.json({ extraction });
   } catch (err) {
     if (err instanceof ExtractionError) {
       res.status(err.status).json({ error: err.message, code: err.code });
       return;
     }
-    res.status(500).json({
-      error: 'Unexpected error while reading handwritten page.',
-      code: 'INTERNAL_ERROR',
-    });
+    res.status(500).json({ error: 'Unexpected error while reading page.', code: 'INTERNAL_ERROR' });
   }
 });
 
-// POST /api/solution/mark — Deterministic hybrid marking engine
+// Unified deep academic evaluation endpoint
+app.post('/api/assessment/evaluate', async (req, res) => {
+  const parsed = EvaluateAssessmentRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: 'Please provide the question, level, subject, assessment type, and at least one line or paragraph.',
+      details: parsed.error.issues,
+      code: 'INVALID_REQUEST',
+    });
+    return;
+  }
+  try {
+    const assessment = await evaluateAssessment(parsed.data);
+    res.json({ assessment });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to evaluate submission.';
+    res.status(500).json({ error: msg, code: 'EVALUATION_ERROR' });
+  }
+});
+
+// Written / conceptual / analytical revision re-evaluation
+app.post('/api/assessment/correct-written', (req, res) => {
+  const parsed = CorrectWrittenRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid revision payload.', code: 'INVALID_REQUEST' });
+    return;
+  }
+  const verification = evaluateWrittenRevision(parsed.data);
+  res.json({ verification });
+});
+
+// Deterministic math marking (preserved)
 app.post('/api/solution/mark', (req, res) => {
   const parsed = MarkSolutionRequestSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -80,7 +187,6 @@ app.post('/api/solution/mark', (req, res) => {
     });
     return;
   }
-
   try {
     const result = markSolution(parsed.data);
     res.json({ result });
@@ -90,7 +196,7 @@ app.post('/api/solution/mark', (req, res) => {
   }
 });
 
-// POST /api/solution/correct — Deterministic verification of a corrected step
+// Deterministic step correction (preserved)
 app.post('/api/solution/correct', (req, res) => {
   const parsed = CorrectStepRequestSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -101,7 +207,6 @@ app.post('/api/solution/correct', (req, res) => {
     });
     return;
   }
-
   try {
     const verification = verifyCorrection(parsed.data);
     res.json({ verification });
@@ -111,18 +216,13 @@ app.post('/api/solution/correct', (req, res) => {
   }
 });
 
-// POST /api/tutor/session — Authorize Urdu tutor session (consent enforced)
+// Bilingual Urdu/English tutor session
 app.post('/api/tutor/session', async (req, res) => {
   const parsed = TutorSessionRequestSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({
-      error: 'Invalid tutor session request.',
-      details: parsed.error.issues,
-      code: 'INVALID_REQUEST',
-    });
+    res.status(400).json({ error: 'Invalid tutor session request.', code: 'INVALID_REQUEST' });
     return;
   }
-
   try {
     const session = await tutorProvider.startSession(
       {
@@ -132,6 +232,9 @@ app.post('/api/tutor/session', async (req, res) => {
         mathematicalRule: parsed.data.mathematicalRule,
         correctionDirection: parsed.data.correctionDirection,
         errorType: parsed.data.errorType,
+        language: parsed.data.language,
+        academicLevel: parsed.data.academicLevel,
+        subjectLabel: parsed.data.subjectLabel,
       },
       parsed.data.consentAccepted,
       parsed.data.mode
@@ -143,18 +246,13 @@ app.post('/api/tutor/session', async (req, res) => {
   }
 });
 
-// POST /api/tutor/hint — Socratic Urdu hint (typed fallback or Gemini-assisted)
+// Bilingual Urdu/English tutor hint
 app.post('/api/tutor/hint', async (req, res) => {
   const parsed = TutorHintRequestSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({
-      error: 'Please enter a short message or question for the Urdu tutor.',
-      details: parsed.error.issues,
-      code: 'INVALID_REQUEST',
-    });
+    res.status(400).json({ error: 'Please enter a short message for the tutor.', code: 'INVALID_REQUEST' });
     return;
   }
-
   try {
     const hint = await tutorProvider.generateHint(
       {
@@ -164,6 +262,9 @@ app.post('/api/tutor/hint', async (req, res) => {
         mathematicalRule: parsed.data.mathematicalRule,
         correctionDirection: parsed.data.correctionDirection,
         errorType: parsed.data.errorType,
+        language: parsed.data.language,
+        academicLevel: parsed.data.academicLevel,
+        subjectLabel: parsed.data.subjectLabel,
       },
       parsed.data.studentMessage,
       parsed.data.turnNumber,
@@ -200,7 +301,7 @@ async function startServer() {
     );
     console.log(
       `Capabilities: Gemini=${hasGeminiKey() ? 'configured' : 'not set'}, NEU Voice=${
-        hasNeuVoiceConfig() ? 'configured' : 'not set (typed Urdu fallback active)'
+        hasNeuVoiceConfig() ? 'configured' : 'not set (typed Urdu/English fallback active)'
       }`
     );
   });
