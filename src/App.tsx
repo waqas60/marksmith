@@ -450,31 +450,13 @@ export default function App() {
                   Bring your own pages
                 </h2>
                 <p className="text-olive mt-2.5 max-w-[38rem]">
-                  Works for any subject or course. Pick your academic level, paste the question, and attach multiple photographed pages or type your work directly.
+                  Works for any subject or course. Paste the question, attach photographed pages, or type your work directly.
                 </p>
 
                 <div className="paper-sheet mt-6 p-6 sm:pl-20 sm:pr-7 pt-8 pb-7">
                   <div className="tape" aria-hidden="true" />
 
                   <div className="space-y-4">
-                    {/* Level selector pills */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {catalog.levels.map((lvl) => (
-                        <button
-                          key={lvl.id}
-                          type="button"
-                          onClick={() => setAcademicLevel(lvl.id)}
-                          className={`px-2.5 py-2 rounded-[10px_13px_11px_12px] text-[0.84rem] font-semibold border transition-colors cursor-pointer ${
-                            academicLevel === lvl.id
-                              ? 'bg-ink text-surface border-ink'
-                              : 'bg-surface/90 text-ink border-line hover:border-ink'
-                          }`}
-                        >
-                          {lvl.shortLabel}
-                        </button>
-                      ))}
-                    </div>
-
                     <textarea
                       rows={4}
                       value={questionText}
