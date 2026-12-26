@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Camera, Trash2, Upload } from 'lucide-react';
+import { defaultQuad, detectPaperCorners, loadImage, warpAndEnhancePaper } from './lib/cv';
 import {
   evaluateSubmission,
   extractPages,
@@ -104,6 +105,50 @@ export default function App() {
   const [assessment, setAssessment] = useState<AcademicAssessmentResult | null>(null);
   const [appliedRevisions, setAppliedRevisions] = useState<AppliedRevision[]>([]);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const quickUploadRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingQuick, setUploadingQuick] = useState(false);
+
+  const handleQuickPhotoUpload = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const valid = Array.from(fileList).filter((f) => /^image\/(png|jpeg|jpg|webp)$/.test(f.type));
+    if (valid.length === 0) {
+      setErrorBanner('Please select PNG, JPEG, or WebP images.');
+      return;
+    }
+    setErrorBanner(null);
+    setUploadingQuick(true);
+    try {
+      const added: CapturedPage[] = [];
+      for (const file of valid.slice(0, 8)) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result));
+          r.onerror = reject;
+          r.readAsDataURL(file);
+        });
+        const img = await loadImage(dataUrl);
+        const det = detectPaperCorners(img);
+        const quad = det.detected ? det.corners : defaultQuad();
+        const cropped = await warpAndEnhancePaper(dataUrl, quad, true);
+        added.push({
+          id: `pg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          pageNumber: added.length + 1,
+          originalDataUrl: dataUrl,
+          croppedDataUrl: cropped,
+          detectConfidence: det.confidence,
+          enhanced: true,
+        });
+      }
+      setSubmissionId(`sub-${Date.now()}`);
+      setPages(added);
+      setView('scan');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      setErrorBanner('Could not load the selected photo. Please try another PNG, JPEG, or WebP image.');
+    } finally {
+      setUploadingQuick(false);
+    }
+  };
 
   useEffect(() => {
     setSaved(loadSavedSubmissions());
@@ -431,26 +476,62 @@ export default function App() {
                     </div>
 
                     <textarea
-                      rows={5}
+                      rows={4}
                       value={questionText}
                       onChange={(e) => setQuestionText(e.target.value)}
-                      placeholder="Paste or type the exact question or assessment instructions here — maths, science, coding, engineering, essays, or any other coursework..."
+                      placeholder="Optional: paste the question here, or upload your handwritten page below and let Marksmith read it..."
                       className="type w-full bg-transparent text-[0.96rem] leading-[var(--rule)] text-ink placeholder:text-pencil focus:outline-none resize-y"
                     />
+
+                    {/* Direct photo upload & camera actions right on the homepage */}
+                    <div className="pt-2 border-t border-dashed border-rule flex flex-wrap items-center gap-3">
+                      <input
+                        ref={quickUploadRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleQuickPhotoUpload(e.target.files);
+                          e.target.value = '';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadingQuick}
+                        onClick={() => quickUploadRef.current?.click()}
+                        className="ms-btn-primary px-5 py-2.5 text-[0.94rem]"
+                      >
+                        <Upload className="w-4 h-4" />
+                        {uploadingQuick ? 'Opening photo…' : 'Upload photo'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubmissionId(`sub-${Date.now()}`);
+                          setView('scan');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="ms-btn-secondary px-5 py-2.5 text-[0.94rem]"
+                      >
+                        <Camera className="w-4 h-4" />
+                        Open camera
+                      </button>
+                    </div>
                   </div>
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center gap-4">
                   <button
                     type="button"
-                    disabled={questionText.trim().length < 5}
                     onClick={() => {
+                      setSubmissionId(`sub-${Date.now()}`);
                       setView('scan');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="ms-btn-primary px-6 py-3 text-[0.98rem]"
+                    className="ms-btn-secondary px-5 py-2.5 text-[0.94rem]"
                   >
-                    Continue to pages
+                    Manage pages
                   </button>
                   <button
                     type="button"

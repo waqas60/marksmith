@@ -188,17 +188,16 @@ export function SubmissionSetup({
 
             <button
               type="button"
-              disabled={!canProceed}
               onClick={onContinueToPages}
               className="ms-btn-primary px-6 py-3"
             >
-              Continue to page capture
+              Upload photo / open camera
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
           {!canProceed && (
-            <p className="text-[0.8rem] text-red">
-              Enter the question or instructions above (at least 5 characters) to continue.
+            <p className="text-[0.8rem] text-olive">
+              You can upload a photo right now even if the question is written on the page. Add the question above only if typing directly.
             </p>
           )}
         </div>
