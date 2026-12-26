@@ -15,7 +15,6 @@ import {
   MicOff,
 } from 'lucide-react';
 import {
-  checkRetryAttempt,
   fetchFullSolution,
   requestTutorHint,
   speakTutorText,
@@ -44,7 +43,6 @@ export function AcademicWorkspace({
   pages,
   assessment,
   appliedRevisions,
-  onApplyRevision,
   onEditSubmission,
   onStartNew,
 }: AcademicWorkspaceProps) {
@@ -57,15 +55,7 @@ export function AcademicWorkspace({
   const initiallyCorrect =
     assessment.findings.length > 0 && !firstWrongFinding && assessment.findings.every((f) => f.verdict === 'correct');
 
-  const [solved, setSolved] = useState(initiallyCorrect);
-  const [attemptCount, setAttemptCount] = useState(0);
-  const [retryInput, setRetryInput] = useState('');
-  const [checkingRetry, setCheckingRetry] = useState(false);
-  const [retryFeedback, setRetryFeedback] = useState<{
-    status: 'correct' | 'partial' | 'wrong';
-    feedback: string;
-    hint: string;
-  } | null>(null);
+  const [solved] = useState(initiallyCorrect);
 
   // Handwritten full solution (revealed step by step)
   const [solutionOpen, setSolutionOpen] = useState(false);
@@ -213,51 +203,11 @@ export function AcademicWorkspace({
     rec.start();
   };
 
-  const canShowFullSolution = solved || attemptCount >= 1;
   const activePage = pages[0] || null;
 
   const getRevision = (id: string) => appliedRevisions.find((r) => r.findingId === id);
 
-  const handleCheckFix = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const attempt = retryInput.trim();
-    if (!attempt) return;
-    setCheckingRetry(true);
-    setRetryFeedback(null);
-    setAttemptCount((c) => c + 1);
-    try {
-      const res = await checkRetryAttempt({
-        questionText: assessment.questionText,
-        previousWrong: firstWrongFinding?.originalText || '',
-        attempt,
-      });
-      setRetryFeedback(res);
-      if (res.status === 'correct') {
-        setSolved(true);
-        if (firstWrongFinding) {
-          onApplyRevision({
-            findingId: firstWrongFinding.id,
-            originalText: firstWrongFinding.originalText,
-            revisedText: attempt,
-            feedback: res.feedback,
-            source: 'rubric_check',
-            timestamp: Date.now(),
-          });
-        }
-      }
-    } catch {
-      setRetryFeedback({
-        status: 'partial',
-        feedback: 'Nice try! Check your step against the hint and give it another go.',
-        hint: firstWrongFinding?.correctionDirection || '',
-      });
-    } finally {
-      setCheckingRetry(false);
-    }
-  };
-
   const handleToggleSolution = async () => {
-    if (!canShowFullSolution) return;
     if (solutionOpen) {
       setSolutionOpen(false);
       return;
@@ -360,7 +310,7 @@ export function AcademicWorkspace({
     }
   };
 
-  const currentHintText = retryFeedback?.hint || firstWrongFinding?.correctionDirection || '';
+  const currentHintText = firstWrongFinding?.correctionDirection || '';
 
   return (
     <section className="studio-fade max-w-[70rem] mx-auto pt-5 pb-16 space-y-5">
@@ -467,40 +417,6 @@ export function AcademicWorkspace({
                   </p>
                 </div>
               )}
-
-              {/* 5. Try again */}
-              <form onSubmit={handleCheckFix} className="studio-panel p-4 sm:p-5 space-y-3">
-                <h2 className="font-bold text-ink text-[0.96rem]">Try again</h2>
-                <textarea
-                  rows={2}
-                  value={retryInput}
-                  onChange={(e) => setRetryInput(e.target.value)}
-                  placeholder="Write your next try here..."
-                  className="type w-full px-3 py-2 bg-desk/50 border border-line rounded-[10px_13px_11px_12px] text-[0.94rem] text-ink focus:outline-none focus:border-ink"
-                />
-                <button
-                  type="submit"
-                  disabled={checkingRetry || !retryInput.trim()}
-                  className="ms-btn-primary px-5 py-2 text-[0.92rem] w-full sm:w-auto"
-                >
-                  {checkingRetry ? 'Checking…' : 'Check my fix'}
-                </button>
-
-                {retryFeedback && (
-                  <div
-                    className={`p-3 rounded text-[0.9rem] border ${
-                      retryFeedback.status === 'correct'
-                        ? 'bg-[#80d66026] border-[#4f9e34]/40 text-ink'
-                        : 'bg-[#ffd6002b] border-line text-ink'
-                    }`}
-                  >
-                    <p className="font-medium">
-                      {retryFeedback.status === 'correct' ? 'Correct! Well done. ' : ''}
-                      {retryFeedback.feedback}
-                    </p>
-                  </div>
-                )}
-              </form>
             </div>
           )}
 
@@ -508,16 +424,12 @@ export function AcademicWorkspace({
           <div className="space-y-4">
             <button
               type="button"
-              disabled={!canShowFullSolution || loadingSolution}
+              disabled={loadingSolution}
               onClick={() => void handleToggleSolution()}
-              className={`w-full py-2.5 px-5 text-[0.95rem] ${
-                canShowFullSolution ? 'ms-btn-secondary' : 'ms-btn-secondary opacity-55 cursor-not-allowed'
-              }`}
+              className="w-full py-2.5 px-5 text-[0.95rem] ms-btn-secondary"
             >
               <BookOpen className="w-4 h-4" />
-              {!canShowFullSolution
-                ? 'Try once first'
-                : loadingSolution
+              {loadingSolution
                 ? 'Writing solution…'
                 : solutionOpen
                 ? 'Hide full solution'
