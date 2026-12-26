@@ -50,12 +50,6 @@ export function StudioHeader({
             >
               How it marks
             </a>
-            <a
-              href="#what-we-mark"
-              className="hidden sm:inline-block text-ink underline-offset-[5px] hover:underline"
-            >
-              Subjects
-            </a>
             <button
               type="button"
               onClick={onStartMarking}

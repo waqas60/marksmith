@@ -83,8 +83,8 @@ export default function App() {
 
   const [submissionId, setSubmissionId] = useState('');
   const [academicLevel, setAcademicLevel] = useState<AcademicLevelId>('undergraduate');
-  const [subject, setSubject] = useState<SubjectId>('mathematics');
-  const [assessmentType, setAssessmentType] = useState<AssessmentTypeId>('proof_derivation');
+  const [subject, setSubject] = useState<SubjectId>('other');
+  const [assessmentType, setAssessmentType] = useState<AssessmentTypeId>('conceptual_explanation');
   const [questionText, setQuestionText] = useState('');
   const [officialRubricText, setOfficialRubricText] = useState('');
 
@@ -299,30 +299,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const domainGroups = [
-    {
-      title: 'STEM & Engineering',
-      desc: 'Mathematics, Physics, Chemistry, Electrical & Mechanical Engineering — laws, transformations, units, and assumptions.',
-      tag: 'Deterministic + rubric',
-      pickSubject: 'electrical_engineering' as SubjectId,
-      rotate: 'desk:-rotate-[0.7deg]',
-    },
-    {
-      title: 'Computing & Quantitative',
-      desc: 'Computer Science, Statistics & Economics — algorithms, edge cases, complexity, models, and analytical interpretation.',
-      tag: 'Edge cases & evidence',
-      pickSubject: 'computer_science' as SubjectId,
-      rotate: 'desk:rotate-[0.9deg]',
-    },
-    {
-      title: 'Sciences, Humanities & English',
-      desc: 'Biology, English, Pakistan Studies, Islamiat, History & Other Subjects — terminology, argument, evidence, and depth.',
-      tag: 'Rubric & evidence based',
-      pickSubject: 'biology' as SubjectId,
-      rotate: 'desk:-rotate-[0.5deg]',
-    },
-  ];
-
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[72rem] flex-col px-5 sm:px-8">
       <div className="-mx-5 sm:-mx-8">
@@ -419,18 +395,17 @@ export default function App() {
               <HeroComposition />
             </section>
 
-            {/* 3. BRING YOUR OWN PAGES (#make) + WHAT WE MARK (#what-we-mark) */}
+            {/* 3. BRING YOUR OWN PAGES (#make) — works for any subject or course */}
             <section
               id="make"
-              className="mt-20 sm:mt-24 grid grid-cols-1 gap-x-14 gap-y-16 desk:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] items-start"
+              className="mt-20 sm:mt-24 max-w-[46rem]"
             >
-              {/* Left: Inline real submission launcher on ruled paper */}
               <div className="min-w-0">
                 <h2 className="display-heading text-[2rem] sm:text-[2.6rem] leading-[1.05] text-ink">
                   Bring your own pages
                 </h2>
-                <p className="text-olive mt-2.5 max-w-[36rem]">
-                  Pick your academic level, subject, and assessment type, paste the question, and attach multiple photographed pages or enter text directly.
+                <p className="text-olive mt-2.5 max-w-[38rem]">
+                  Works for any subject or course. Pick your academic level, paste the question, and attach multiple photographed pages or type your work directly.
                 </p>
 
                 <div className="paper-sheet mt-6 p-6 sm:pl-20 sm:pr-7 pt-8 pb-7">
@@ -455,39 +430,11 @@ export default function App() {
                       ))}
                     </div>
 
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <select
-                        aria-label="Subject"
-                        value={subject}
-                        onChange={(e) => setSubject(e.target.value as SubjectId)}
-                        className="w-full px-3 py-2 bg-surface border border-line rounded-[10px_13px_11px_12px] text-[0.9rem] text-ink focus:outline-none focus:border-ink"
-                      >
-                        {catalog.subjects.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.label}
-                          </option>
-                        ))}
-                      </select>
-
-                      <select
-                        aria-label="Assessment type"
-                        value={assessmentType}
-                        onChange={(e) => setAssessmentType(e.target.value as AssessmentTypeId)}
-                        className="w-full px-3 py-2 bg-surface border border-line rounded-[10px_13px_11px_12px] text-[0.9rem] text-ink focus:outline-none focus:border-ink"
-                      >
-                        {catalog.assessmentTypes.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
                     <textarea
-                      rows={4}
+                      rows={5}
                       value={questionText}
                       onChange={(e) => setQuestionText(e.target.value)}
-                      placeholder="Paste or type the exact question or assessment instructions here (e.g. a derivation, lab prompt, algorithm problem, or analytical essay question)..."
+                      placeholder="Paste or type the exact question or assessment instructions here — maths, science, coding, engineering, essays, or any other coursework..."
                       className="type w-full bg-transparent text-[0.96rem] leading-[var(--rule)] text-ink placeholder:text-pencil focus:outline-none resize-y"
                     />
                   </div>
@@ -520,46 +467,6 @@ export default function App() {
                     ? 'Gemini extraction and analysis are configured on the server. Images stay in memory only.'
                     : 'Add GEMINI_API_KEY in .env for automatic multi-page OCR. Manual entry, deterministic math checking, rubrics, and typed Urdu/English tutoring work right now.'}
                 </p>
-              </div>
-
-              {/* Right: Tilted domain cards (#what-we-mark) */}
-              <div id="what-we-mark" className="min-w-0">
-                <h2 className="display-heading text-[2rem] sm:text-[2.6rem] leading-[1.05] text-ink">
-                  What we mark
-                </h2>
-                <p className="text-olive mt-2.5">
-                  14 subjects and 10 assessment formats, adapted from School through Master’s depth.
-                </p>
-
-                <div className="mt-6 space-y-4">
-                  {domainGroups.map((g) => (
-                    <article
-                      key={g.title}
-                      className={`studio-panel p-5 flex flex-col gap-3 transition-transform hover:rotate-0 ${g.rotate}`}
-                    >
-                      <div>
-                        <h3 className="display-heading text-[1.3rem] leading-tight text-ink">
-                          {g.title}
-                        </h3>
-                        <p className="text-olive text-[0.9rem] mt-1 leading-snug">{g.desc}</p>
-                      </div>
-                      <div className="flex items-center justify-between gap-3 pt-1">
-                        <span className="hand text-[1.35rem] text-red">{g.tag}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSubject(g.pickSubject);
-                            setView('setup');
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className="ms-btn-secondary px-4 py-1.5 text-[0.86rem] shrink-0"
-                        >
-                          Use this track
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
               </div>
             </section>
 
