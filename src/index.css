@@ -2,106 +2,247 @@
 @import "katex/dist/katex.min.css";
 
 @theme {
-  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
-  --font-sans: "Manrope", ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  --font-hand: "Caveat", "Segoe Print", cursive;
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+  --font-mono: "Courier Prime", "Courier New", ui-monospace, monospace;
+  --font-type: "Courier Prime", "Courier New", ui-monospace, monospace;
+  --font-hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
 
-  --color-paper: #F6F3EC;
-  --color-surface: #FCFBF8;
-  --color-ink: #242522;
-  --color-olive: #777C68;
-  --color-red: #BE554D;
-  --color-green: #467A61;
-  --color-amber: #D3A34B;
-  --color-border: #DDD9CF;
+  --color-desk: #f1eadb;
+  --color-paper: #f1eadb;
+  --color-surface: #fffdf5;
+  --color-ink: #1b1915;
+  --color-olive: #5b5347;
+  --color-pencil: #6f675a;
+  --color-line: #cdbf9f;
+  --color-border: #cdbf9f;
+  --color-rule: #c3d5ea;
+  --color-margin: #f0a4a4;
+  --color-red: #c8202a;
+  --color-green: #2c6e31;
+  --color-amber: #6b4e00;
+  --color-note: #ffe873;
 
-  --breakpoint-desk: 60rem;
+  --breakpoint-desk: 56rem;
 }
 
 :root {
   color-scheme: light;
+  --rule: 2rem;
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: var(--color-paper);
+  background-color: #f1eadb;
 }
 
 body {
-  background-color: var(--color-paper);
-  color: var(--color-ink);
+  background-color: #f1eadb;
+  color: #1b1915;
   font-family: var(--font-sans);
-  font-size: 0.98rem;
-  line-height: 1.58;
+  font-size: 1.0625rem;
+  line-height: 1.5;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
-  background-image:
-    radial-gradient(rgba(36, 37, 34, 0.025) 1px, transparent 0);
-  background-size: 24px 24px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
 }
 
 ::selection {
-  background: rgba(211, 163, 75, 0.28);
-  color: var(--color-ink);
+  background: #ffd6008c;
+  color: #1b1915;
 }
 
-.editorial {
-  font-family: var(--font-serif);
-  font-optical-sizing: auto;
-  letter-spacing: -0.022em;
+.editorial,
+.display-heading {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-variation-settings: "SOFT" 100, "WONK" 1;
+  letter-spacing: -0.035em;
 }
 
-.mono {
-  font-family: var(--font-mono);
+.mono,
+.type {
+  font-family: var(--font-type);
 }
 
 .hand {
   font-family: var(--font-hand);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.05;
 }
 
-/* Studio elevated paper sheet */
-.studio-sheet {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
+/* Hero yellow highlighter swipe matching reference */
+.swipe {
+  position: relative;
+  display: inline-block;
+  z-index: 0;
+  padding-inline: 0.08em;
+}
+
+.swipe::before {
+  content: "";
+  position: absolute;
+  left: -0.08em;
+  right: -0.08em;
+  bottom: 0.02em;
+  height: 0.88em;
+  background: #ffe24f;
+  z-index: -1;
+  transform: rotate(-1.4deg);
+  border-radius: 6px 14px 8px 12px / 14px 8px 12px 6px;
+  animation: swipeReveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+  clip-path: inset(0 0 0 0);
+}
+
+@keyframes swipeReveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* Ruled notebook paper sheet (.paper.holes) */
+.paper-sheet {
+  position: relative;
+  background-color: #fffdf5;
+  border-radius: 3px;
   box-shadow:
-    0 20px 44px -32px rgba(36, 37, 34, 0.26),
-    0 1px 2px rgba(36, 37, 34, 0.04);
+    0 20px 36px -24px rgba(60, 40, 0, 0.4),
+    0 2px 6px -2px rgba(60, 40, 0, 0.12);
+  background-image:
+    linear-gradient(
+      to right,
+      transparent 4.25rem,
+      #f0a4a4 4.25rem,
+      #f0a4a4 calc(4.25rem + 2px),
+      transparent calc(4.25rem + 2px)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(var(--rule) - 1px),
+      #c3d5ea calc(var(--rule) - 1px),
+      #c3d5ea var(--rule)
+    );
+  background-position: 0 0, 0 0.75rem;
 }
 
-/* Studio crisp flat panel */
+@media (max-width: 639px) {
+  .paper-sheet {
+    background-image:
+      linear-gradient(
+        to right,
+        transparent 1.75rem,
+        #f0a4a4 1.75rem,
+        #f0a4a4 calc(1.75rem + 1.5px),
+        transparent calc(1.75rem + 1.5px)
+      ),
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(var(--rule) - 1px),
+        #c3d5ea calc(var(--rule) - 1px),
+        #c3d5ea var(--rule)
+      );
+  }
+}
+
+/* Clean unruled cream sheet for forms & dense workspaces */
+.studio-sheet {
+  position: relative;
+  background-color: #fffdf5;
+  border-radius: 3px;
+  border: 1px solid rgba(205, 191, 159, 0.55);
+  box-shadow:
+    0 20px 34px -26px rgba(60, 40, 0, 0.36),
+    0 2px 6px -2px rgba(60, 40, 0, 0.08);
+}
+
+/* Tilted index card (.card) */
 .studio-panel {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
+  background-color: #fffdf5;
+  border-radius: 3px;
+  border: 1px solid rgba(205, 191, 159, 0.5);
+  box-shadow:
+    0 18px 30px -22px rgba(60, 40, 0, 0.35),
+    0 2px 5px -2px rgba(60, 40, 0, 0.08);
 }
 
-/* Distinctive Marksmith primary & secondary actions */
+/* Left binder holes on desktop notebook sheet */
+.paper-holes::before {
+  content: "";
+  position: absolute;
+  left: 1.25rem;
+  top: 0;
+  bottom: 0;
+  width: 1.25rem;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 0.62rem 16%, #f1eadb 0 0.52rem, #d4cbb9 0.54rem 0.6rem, transparent 0.62rem),
+    radial-gradient(circle at 0.62rem 50%, #f1eadb 0 0.52rem, #d4cbb9 0.54rem 0.6rem, transparent 0.62rem),
+    radial-gradient(circle at 0.62rem 84%, #f1eadb 0 0.52rem, #d4cbb9 0.54rem 0.6rem, transparent 0.62rem);
+}
+
+@media (max-width: 639px) {
+  .paper-holes::before {
+    display: none;
+  }
+}
+
+/* Translucent yellow masking tape */
+.tape {
+  position: absolute;
+  top: -0.92rem;
+  left: 50%;
+  transform: translateX(-50%) rotate(-3deg);
+  width: 7.25rem;
+  height: 1.9rem;
+  background: #ffd55eb8;
+  box-shadow: 0 2px 4px rgba(60, 40, 0, 0.1);
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Sticky notes for recent submissions */
+.sticky-note {
+  background: #ffe873;
+  box-shadow: 0 16px 22px -14px #3c28008c;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sticky-note:hover {
+  transform: translateY(-2px) rotate(0deg) !important;
+  box-shadow: 0 20px 26px -14px #3c2800a6;
+}
+
+/* Exact hand-cut dark ink button & outline button */
 .ms-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.55rem;
-  background: var(--color-ink);
-  color: var(--color-surface);
-  font-weight: 600;
-  font-size: 0.95rem;
-  border-radius: 6px;
-  border: 1px solid var(--color-ink);
-  transition: background-color 0.14s ease, transform 0.12s ease, opacity 0.14s ease;
+  gap: 0.6rem;
+  background: #1b1915;
+  color: #fffdf5;
+  font-weight: 700;
+  font-size: 1rem;
+  border-radius: 14px 18px 15px 19px;
+  box-shadow: 0 3px 0 #000;
+  border: 0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.15s ease;
   cursor: pointer;
 }
 
 .ms-btn-primary:hover:not(:disabled) {
-  background: #33342f;
   transform: translateY(-1px);
+  box-shadow: 0 4px 0 #000;
 }
 
 .ms-btn-primary:active:not(:disabled) {
-  transform: translateY(0);
+  transform: translateY(3px);
+  box-shadow: 0 0 0 #000;
 }
 
 .ms-btn-primary:disabled {
@@ -115,18 +256,18 @@ body {
   justify-content: center;
   gap: 0.5rem;
   background: transparent;
-  color: var(--color-ink);
+  color: #1b1915;
   font-weight: 600;
-  font-size: 0.95rem;
-  border-radius: 6px;
-  border: 1px solid var(--color-border);
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  font-size: 0.96rem;
+  border: 2px solid #1b1915;
+  border-radius: 14px 18px 15px 19px;
+  transition: background-color 0.12s ease, transform 0.12s ease;
   cursor: pointer;
 }
 
 .ms-btn-secondary:hover:not(:disabled) {
-  border-color: var(--color-ink);
-  background: var(--color-surface);
+  background: #fffdf5;
+  transform: translateY(-1px);
 }
 
 .ms-btn-secondary:disabled {
@@ -134,7 +275,34 @@ body {
   cursor: not-allowed;
 }
 
-/* Distinctive Marksmith left-bracket annotation markers */
+/* Exact marker highlights matching reference */
+.mark-proven {
+  background: #80d66080;
+  border-radius: 4px 8px 5px 7px;
+  padding: 0.08rem 0.28rem;
+}
+
+.mark-hearing {
+  background: #ffd6009e;
+  border-radius: 4px 8px 5px 7px;
+  padding: 0.08rem 0.28rem;
+}
+
+.mark-wrong {
+  background: #ff698c6b;
+  border-radius: 4px 8px 5px 7px;
+  padding: 0.08rem 0.28rem;
+  text-decoration: underline wavy #c8202a;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+.mark-active {
+  outline: 2px solid #1b1915;
+  outline-offset: 2px;
+}
+
+/* Workspace bracket highlights mapped to reference marker colors */
 .ms-mark-line {
   position: relative;
   border-left: 3px solid transparent;
@@ -143,36 +311,50 @@ body {
 }
 
 .ms-mark-correct {
-  border-left-color: var(--color-green);
-  background: rgba(70, 122, 97, 0.06);
+  border-left-color: #4f9e34;
+  background: rgba(128, 214, 96, 0.24);
 }
 
 .ms-mark-incorrect {
-  border-left-color: var(--color-red);
-  background: rgba(190, 85, 77, 0.07);
+  border-left-color: #c8202a;
+  background: rgba(255, 105, 140, 0.24);
 }
 
 .ms-mark-partial,
 .ms-mark-uncertain,
 .ms-mark-dependent {
-  border-left-color: var(--color-amber);
-  background: rgba(211, 163, 75, 0.09);
+  border-left-color: #d9a400;
+  background: rgba(255, 214, 0, 0.25);
 }
 
 .ms-underline-red {
-  text-decoration: underline wavy var(--color-red);
+  text-decoration: underline wavy #c8202a;
   text-decoration-thickness: 1.5px;
   text-underline-offset: 4px;
 }
 
-/* Custom precision marking cursor inside annotated page view */
 .marking-cursor {
   cursor: crosshair;
 }
 
-/* Smooth transition for studio views */
+/* Pen draw stroke animation */
+.draw-loop {
+  stroke-dasharray: 290;
+  stroke-dashoffset: 0;
+  animation: drawStroke 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes drawStroke {
+  from {
+    stroke-dashoffset: 290;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 .studio-fade {
-  animation: fadeSlide 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: fadeSlide 0.22s ease both;
 }
 
 @keyframes fadeSlide {
@@ -194,9 +376,10 @@ body {
   .no-print {
     display: none !important;
   }
+  .paper-sheet,
   .studio-sheet,
   .studio-panel {
     box-shadow: none !important;
-    border-color: #d4d4d4 !important;
+    transform: none !important;
   }
 }

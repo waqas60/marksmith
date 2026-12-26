@@ -243,6 +243,7 @@ export function AssessmentReview({
 
             {tab === 'content' ? (
               <div className="studio-sheet p-5 sm:p-6 space-y-5">
+                <div className="tape" aria-hidden="true" />
                 <div>
                   <label htmlFor="review-q" className="block mono text-[0.7rem] uppercase tracking-[0.09em] text-olive mb-1.5">
                     Question / assessment instructions

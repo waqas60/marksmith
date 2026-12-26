@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react';
 import { MarksmithLogo } from './MarksmithLogo';
 
 interface StudioHeaderProps {
@@ -13,62 +12,68 @@ export function StudioHeader({
   onStartMarking,
 }: StudioHeaderProps) {
   return (
-    <header className="no-print sticky top-0 z-30 bg-paper/92 backdrop-blur-sm border-b border-border/80">
-      <div className="mx-auto max-w-[78rem] px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
-        <button
-          type="button"
-          onClick={onGoHome}
-          className="flex items-center gap-2.5 bg-transparent border-0 p-0 cursor-pointer group"
-          aria-label="Marksmith home"
-        >
-          <MarksmithLogo className="w-7 h-7 transition-transform duration-200 group-hover:scale-[1.04]" />
-          <span className="editorial font-semibold text-[1.45rem] tracking-[-0.03em] text-ink leading-none">
+    <header className="no-print mx-auto flex w-full max-w-[72rem] shrink-0 items-center justify-between gap-4 px-5 pt-5 pb-3 sm:px-8 sm:pt-6">
+      <button
+        type="button"
+        onClick={onGoHome}
+        className="group relative flex items-center gap-2 bg-transparent border-0 p-0 cursor-pointer text-left"
+        aria-label="Marksmith home"
+      >
+        <MarksmithLogo className="w-7 h-7 shrink-0" />
+        <span className="relative inline-flex flex-col items-start">
+          <span className="display-heading text-[1.85rem] sm:text-[2rem] leading-none text-ink">
             Marksmith
           </span>
-        </button>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 140 12"
+            fill="none"
+            className="w-[103%] h-[8px] text-red -mt-0.5 transition-transform duration-200 group-hover:scale-x-[1.03]"
+            preserveAspectRatio="none"
+          >
+            <path
+              d="M2 7.5C22 2.5 42 10.5 64 6C86 1.5 110 9.5 138 4.5"
+              stroke="currentColor"
+              strokeWidth="3.2"
+              strokeLinecap="round"
+            />
+          </svg>
+        </span>
+      </button>
 
-        <nav aria-label="Primary" className="flex items-center gap-5 sm:gap-7">
-          {activeView === 'home' ? (
-            <>
-              <a
-                href="#how-it-works"
-                className="hidden md:inline-block text-[0.9rem] font-medium text-olive hover:text-ink transition-colors"
-              >
-                How it works
-              </a>
-              <a
-                href="#what-we-mark"
-                className="hidden md:inline-block text-[0.9rem] font-medium text-olive hover:text-ink transition-colors"
-              >
-                What we mark
-              </a>
-              <a
-                href="#for-students"
-                className="hidden md:inline-block text-[0.9rem] font-medium text-olive hover:text-ink transition-colors"
-              >
-                For students
-              </a>
-            </>
-          ) : (
+      <nav aria-label="On this page" className="flex items-center gap-6 sm:gap-7 font-semibold text-[0.98rem]">
+        {activeView === 'home' ? (
+          <>
+            <a
+              href="#how-it-works"
+              className="hidden sm:inline-block text-ink underline-offset-[5px] hover:underline"
+            >
+              How it marks
+            </a>
+            <a
+              href="#what-we-mark"
+              className="hidden sm:inline-block text-ink underline-offset-[5px] hover:underline"
+            >
+              Subjects
+            </a>
             <button
               type="button"
-              onClick={onGoHome}
-              className="text-[0.9rem] font-medium text-olive hover:text-ink cursor-pointer"
+              onClick={onStartMarking}
+              className="text-ink underline decoration-red decoration-[2.5px] underline-offset-[5px] hover:opacity-80 cursor-pointer bg-transparent border-0 p-0"
             >
-              ← Studio overview
+              Mark my work
             </button>
-          )}
-
+          </>
+        ) : (
           <button
             type="button"
-            onClick={onStartMarking}
-            className="ms-btn-primary px-4 py-2 text-[0.88rem]"
+            onClick={onGoHome}
+            className="text-olive hover:text-ink underline-offset-[5px] hover:underline cursor-pointer bg-transparent border-0 p-0"
           >
-            Start marking
-            <ArrowRight className="w-3.5 h-3.5 hidden sm:inline" />
+            ← Back to desk
           </button>
-        </nav>
-      </div>
+        )}
+      </nav>
     </header>
   );
 }

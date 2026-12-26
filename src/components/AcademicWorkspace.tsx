@@ -441,6 +441,7 @@ export function AcademicWorkspace({
 
           {/* Annotated structured lines */}
           <div className="studio-sheet p-4 sm:p-5 space-y-2.5">
+            <div className="tape" aria-hidden="true" />
             <p className="mono text-[0.7rem] uppercase tracking-[0.09em] text-olive pb-2 border-b border-border">
               Annotated submission lines ({assessment.findings.length})
             </p>

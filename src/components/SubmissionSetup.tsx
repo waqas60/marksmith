@@ -71,6 +71,7 @@ export function SubmissionSetup({
 
       <div className="grid gap-7 desk:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)] items-start">
         <div className="studio-sheet p-6 sm:p-8 space-y-7">
+          <div className="tape" aria-hidden="true" />
           {/* 1. Academic Level */}
           <div>
             <label className="block mono text-[0.72rem] uppercase tracking-[0.1em] text-olive mb-3">
