@@ -226,7 +226,7 @@ export function AcademicWorkspace({
   const currentHintText = retryFeedback?.hint || firstWrongFinding?.correctionDirection || '';
 
   return (
-    <section className="studio-fade max-w-[44rem] mx-auto pt-6 pb-20 space-y-6">
+    <section className="studio-fade max-w-[70rem] mx-auto pt-5 pb-16 space-y-5">
       {/* Subtle utility actions */}
       <div className="no-print flex flex-wrap items-center justify-between gap-2.5 text-[0.86rem]">
         <div className="flex items-center gap-3">
@@ -268,268 +268,273 @@ export function AcademicWorkspace({
         </div>
       )}
 
-      {/* MAIN SINGLE-COLUMN NOTEBOOK PAPER: 1. Question + 2. Student's solution (only first wrong step highlighted) */}
-      <div className="paper-sheet paper-holes pl-9 pr-5 sm:pl-20 sm:pr-10 pt-8 pb-8 space-y-5">
-        <div className="tape" aria-hidden="true" />
+      {/* HORIZONTAL TWO-COLUMN ON DESKTOP (no heavy scrolling), SINGLE COLUMN ON MOBILE */}
+      <div className="grid grid-cols-1 gap-6 desk:grid-cols-[minmax(0,1.18fr)_minmax(0,0.92fr)] items-start">
+        {/* LEFT: Lined notebook paper — 1. Question + 2. Student's solution */}
+        <div className="paper-sheet paper-holes pl-9 pr-5 sm:pl-20 sm:pr-9 pt-7 pb-7 space-y-4 desk:sticky desk:top-6 min-w-0">
+          <div className="tape" aria-hidden="true" />
 
-        {/* 1. Question */}
-        <div className="type font-bold text-ink text-[1.06rem] sm:text-[1.18rem] leading-[var(--rule)]">
-          <SmartMathLine text={assessment.questionText} />
-        </div>
-
-        {/* 2. Student's solution — highlight ONLY the first wrong step */}
-        <div className="space-y-2.5 type text-[1rem] sm:text-[1.08rem] leading-[var(--rule)] text-ink">
-          {assessment.findings.map((f) => {
-            const rev = getRevision(f.id);
-            const isFirstWrong = !solved && firstWrongFinding?.id === f.id;
-            const hlClass = isFirstWrong
-              ? 'mark-wrong'
-              : solved || rev
-              ? 'mark-proven'
-              : '';
-
-            return (
-              <div key={f.id} className="leading-[var(--rule)]">
-                <span className={`inline-block ${hlClass}`}>
-                  <SmartMathLine text={rev ? rev.revisedText : f.originalText} />
-                </span>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Correct state message */}
-        {solved && (
-          <div className="pt-3 border-t border-dashed border-rule flex items-center gap-2 text-green font-semibold text-[1.08rem]">
-            <Check className="w-5 h-5 shrink-0" />
-            <span>Correct! Well done</span>
+          {/* 1. Question */}
+          <div className="type font-bold text-ink text-[1.04rem] sm:text-[1.12rem] leading-[var(--rule)]">
+            <SmartMathLine text={assessment.questionText} />
           </div>
-        )}
+
+          {/* 2. Student's solution — highlight ONLY the first wrong step */}
+          <div className="space-y-1.5 type text-[0.98rem] sm:text-[1.04rem] leading-[var(--rule)] text-ink">
+            {assessment.findings.map((f) => {
+              const rev = getRevision(f.id);
+              const isFirstWrong = !solved && firstWrongFinding?.id === f.id;
+              const hlClass = isFirstWrong
+                ? 'mark-wrong'
+                : solved || rev
+                ? 'mark-proven'
+                : '';
+
+              return (
+                <div key={f.id} className="leading-[var(--rule)]">
+                  <span className={`inline-block ${hlClass}`}>
+                    <SmartMathLine text={rev ? rev.revisedText : f.originalText} />
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Correct state message */}
+          {solved && (
+            <div className="pt-3 border-t border-dashed border-rule flex items-center gap-2 text-green font-semibold text-[1.05rem]">
+              <Check className="w-5 h-5 shrink-0" />
+              <span>Correct! Well done</span>
+            </div>
+          )}
+        </div>
+
+        {/* RIGHT: 3. What went wrong → 4. Hint → 5. Try again → Show full solution → 6. Ask teacher */}
+        <div className="space-y-4 min-w-0">
+          {!solved && firstWrongFinding && (
+            <div className="space-y-3.5">
+              {/* 3. What went wrong */}
+              <div className="studio-panel p-4 sm:p-5 space-y-1.5">
+                <h2 className="font-bold text-ink text-[0.96rem]">What went wrong</h2>
+                <p className="text-ink/90 text-[0.95rem] leading-relaxed">
+                  {firstWrongFinding.explanation}
+                </p>
+              </div>
+
+              {/* 4. Hint */}
+              {currentHintText && (
+                <div className="studio-panel p-4 sm:p-5 space-y-1.5 border-l-4 border-l-amber">
+                  <h2 className="font-bold text-ink text-[0.96rem]">Hint</h2>
+                  <p className="text-ink/90 text-[0.95rem] leading-relaxed">
+                    <SmartMathLine text={currentHintText} />
+                  </p>
+                </div>
+              )}
+
+              {/* 5. Try again */}
+              <form onSubmit={handleCheckFix} className="studio-panel p-4 sm:p-5 space-y-3">
+                <h2 className="font-bold text-ink text-[0.96rem]">Try again</h2>
+                <textarea
+                  rows={2}
+                  value={retryInput}
+                  onChange={(e) => setRetryInput(e.target.value)}
+                  placeholder="Write your next try here..."
+                  className="type w-full px-3 py-2 bg-desk/50 border border-line rounded-[10px_13px_11px_12px] text-[0.94rem] text-ink focus:outline-none focus:border-ink"
+                />
+                <button
+                  type="submit"
+                  disabled={checkingRetry || !retryInput.trim()}
+                  className="ms-btn-primary px-5 py-2 text-[0.92rem] w-full sm:w-auto"
+                >
+                  {checkingRetry ? 'Checking…' : 'Check my fix'}
+                </button>
+
+                {retryFeedback && (
+                  <div
+                    className={`p-3 rounded text-[0.9rem] border ${
+                      retryFeedback.status === 'correct'
+                        ? 'bg-[#80d66026] border-[#4f9e34]/40 text-ink'
+                        : 'bg-[#ffd6002b] border-line text-ink'
+                    }`}
+                  >
+                    <p className="font-medium">
+                      {retryFeedback.status === 'correct' ? 'Correct! Well done. ' : ''}
+                      {retryFeedback.feedback}
+                    </p>
+                  </div>
+                )}
+              </form>
+            </div>
+          )}
+
+          {/* Show full solution button */}
+          <div className="space-y-4">
+            <button
+              type="button"
+              disabled={!canShowFullSolution || loadingSolution}
+              onClick={() => void handleToggleSolution()}
+              className={`w-full py-2.5 px-5 text-[0.95rem] ${
+                canShowFullSolution ? 'ms-btn-secondary' : 'ms-btn-secondary opacity-55 cursor-not-allowed'
+              }`}
+            >
+              <BookOpen className="w-4 h-4" />
+              {!canShowFullSolution
+                ? 'Try once first'
+                : loadingSolution
+                ? 'Writing solution…'
+                : solutionOpen
+                ? 'Hide full solution'
+                : 'Show full solution'}
+            </button>
+
+            {solutionError && (
+              <p className="text-[0.86rem] text-red text-center">{solutionError}</p>
+            )}
+          </div>
+
+          {/* 6. Ask teacher — CLOSED by default */}
+          <div className="studio-panel overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                if (!teacherOpen) {
+                  if (tutorTurns.length === 0) void handleOpenTeacher(language);
+                  else setTeacherOpen(true);
+                } else {
+                  setTeacherOpen(false);
+                }
+              }}
+              className="w-full px-5 py-3.5 flex items-center justify-between gap-3 bg-transparent border-0 cursor-pointer text-left"
+            >
+              <span className="inline-flex items-center gap-2 font-bold text-ink text-[0.95rem]">
+                <MessageCircle className="w-4 h-4 text-red" />
+                Ask teacher
+              </span>
+              {teacherOpen ? (
+                <ChevronDown className="w-4 h-4 text-olive" />
+              ) : (
+                <ChevronRight className="w-4 h-4 text-olive" />
+              )}
+            </button>
+
+            {teacherOpen && (
+              <div className="px-5 pb-5 pt-1 border-t border-border/60 space-y-3">
+                <div className="flex items-center justify-end gap-1 pt-2">
+                  <div className="flex rounded border border-line overflow-hidden text-[0.78rem]">
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenTeacher('urdu')}
+                      className={`px-3 py-1 cursor-pointer border-0 ${
+                        language === 'urdu' ? 'bg-ink text-surface' : 'bg-desk text-ink'
+                      }`}
+                    >
+                      Urdu
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenTeacher('english')}
+                      className={`px-3 py-1 cursor-pointer border-0 ${
+                        language === 'english' ? 'bg-ink text-surface' : 'bg-desk text-ink'
+                      }`}
+                    >
+                      English
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2 max-h-[12rem] overflow-y-auto pr-1">
+                  {tutorTurns.map((t, idx) => (
+                    <div
+                      key={idx}
+                      className={`p-2.5 rounded text-[0.88rem] leading-snug ${
+                        t.role === 'tutor'
+                          ? 'bg-desk text-ink border border-line/60'
+                          : 'bg-ink text-surface ml-6'
+                      }`}
+                    >
+                      <SmartMathLine text={t.text} />
+                    </div>
+                  ))}
+                  {loadingTutor && (
+                    <p className="text-[0.82rem] text-olive italic">Thinking…</p>
+                  )}
+                </div>
+
+                <form onSubmit={handleSendReply} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={studentReply}
+                    onChange={(e) => setStudentReply(e.target.value)}
+                    placeholder={language === 'urdu' ? 'Apna sawal likho…' : 'Ask a question…'}
+                    className="flex-1 min-w-0 px-3 py-2 bg-desk/50 border border-line rounded-[10px_13px_11px_12px] text-[0.88rem] focus:outline-none focus:border-ink"
+                  />
+                  <button
+                    type="submit"
+                    disabled={loadingTutor || !studentReply.trim()}
+                    className="ms-btn-secondary px-3 py-2"
+                    aria-label="Send"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* 3. What went wrong + 4. Hint + 5. Try again (hidden when answer is correct!) */}
-      {!solved && firstWrongFinding && (
-        <div className="space-y-4">
-          {/* 3. What went wrong */}
-          <div className="studio-panel p-5 space-y-1.5">
-            <h2 className="font-bold text-ink text-[0.98rem]">What went wrong</h2>
-            <p className="text-ink/90 text-[0.98rem] leading-relaxed">
-              {firstWrongFinding.explanation}
-            </p>
+      {/* Handwritten step-by-step solution (full width below when opened) */}
+      {solutionOpen && fullSolution && (
+        <div className="paper-sheet paper-holes pl-9 pr-5 sm:pl-20 sm:pr-10 pt-8 pb-8 space-y-4">
+          <div className="tape" aria-hidden="true" />
+
+          <p className="hand text-[1.55rem] text-[#1f3a60]">Step-by-step solution</p>
+
+          <div className="space-y-4">
+            {fullSolution.steps.slice(0, revealedSteps).map((step) => (
+              <div key={step.stepNumber} className="space-y-0.5">
+                <div className="handwritten-ink text-[1.3rem] sm:text-[1.48rem] leading-relaxed flex flex-wrap items-baseline gap-x-2">
+                  <span className="opacity-75 text-[1.15rem]">Step {step.stepNumber}:</span>
+                  <MathFormula expr={step.latex} />
+                </div>
+                <p className="handwritten-ink text-[1.08rem] sm:text-[1.18rem] opacity-80 pl-1">
+                  {step.explanation}
+                </p>
+              </div>
+            ))}
           </div>
 
-          {/* 4. Hint */}
-          {currentHintText && (
-            <div className="studio-panel p-5 space-y-1.5 border-l-4 border-l-amber">
-              <h2 className="font-bold text-ink text-[0.98rem]">Hint</h2>
-              <p className="text-ink/90 text-[0.98rem] leading-relaxed">
-                <SmartMathLine text={currentHintText} />
+          {revealedSteps < fullSolution.steps.length ? (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setRevealedSteps((r) => Math.min(fullSolution.steps.length, r + 1))}
+                className="ms-btn-primary px-5 py-2 text-[0.92rem]"
+              >
+                Next step →
+              </button>
+            </div>
+          ) : (
+            <div className="pt-4 mt-2 border-t border-dashed border-rule space-y-3">
+              {fullSolution.finalAnswerLatex && (
+                <div className="handwritten-ink">
+                  <span className="block text-[1.15rem] opacity-75 mb-1">Final answer:</span>
+                  <span className="final-answer-box text-[1.35rem] sm:text-[1.55rem]">
+                    <MathFormula expr={fullSolution.finalAnswerLatex} />
+                  </span>
+                </div>
+              )}
+
+              <p
+                className="handwritten-ink text-[1.18rem] sm:text-[1.28rem]"
+                style={{ color: fullSolution.verification.verified ? '#2c6e31' : '#6b4e00' }}
+              >
+                {fullSolution.verification.checkText}
               </p>
             </div>
           )}
-
-          {/* 5. Try again */}
-          <form onSubmit={handleCheckFix} className="studio-panel p-5 space-y-3">
-            <h2 className="font-bold text-ink text-[0.98rem]">Try again</h2>
-            <textarea
-              rows={2}
-              value={retryInput}
-              onChange={(e) => setRetryInput(e.target.value)}
-              placeholder="Write your next try here..."
-              className="type w-full px-3.5 py-2.5 bg-desk/50 border border-line rounded-[10px_13px_11px_12px] text-[0.96rem] text-ink focus:outline-none focus:border-ink"
-            />
-            <button
-              type="submit"
-              disabled={checkingRetry || !retryInput.trim()}
-              className="ms-btn-primary px-5 py-2.5 text-[0.94rem] w-full sm:w-auto"
-            >
-              {checkingRetry ? 'Checking…' : 'Check my fix'}
-            </button>
-
-            {retryFeedback && (
-              <div
-                className={`p-3 rounded text-[0.92rem] border ${
-                  retryFeedback.status === 'correct'
-                    ? 'bg-[#80d66026] border-[#4f9e34]/40 text-ink'
-                    : 'bg-[#ffd6002b] border-line text-ink'
-                }`}
-              >
-                <p className="font-medium">
-                  {retryFeedback.status === 'correct' ? 'Correct! Well done. ' : ''}
-                  {retryFeedback.feedback}
-                </p>
-              </div>
-            )}
-          </form>
         </div>
       )}
-
-      {/* Show full solution button (locked until 1 attempt, unless already correct!) */}
-      <div className="space-y-4">
-        <button
-          type="button"
-          disabled={!canShowFullSolution || loadingSolution}
-          onClick={() => void handleToggleSolution()}
-          className={`w-full py-3 px-5 text-[0.98rem] ${
-            canShowFullSolution ? 'ms-btn-secondary' : 'ms-btn-secondary opacity-55 cursor-not-allowed'
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          {!canShowFullSolution
-            ? 'Try once first'
-            : loadingSolution
-            ? 'Writing solution…'
-            : solutionOpen
-            ? 'Hide full solution'
-            : 'Show full solution'}
-        </button>
-
-        {solutionError && (
-          <p className="text-[0.88rem] text-red text-center">{solutionError}</p>
-        )}
-
-        {/* Handwritten step-by-step solution on lined notebook paper */}
-        {solutionOpen && fullSolution && (
-          <div className="paper-sheet paper-holes pl-9 pr-5 sm:pl-20 sm:pr-10 pt-8 pb-8 space-y-4">
-            <div className="tape" aria-hidden="true" />
-
-            <p className="hand text-[1.55rem] text-[#1f3a60]">Step-by-step solution</p>
-
-            <div className="space-y-4">
-              {fullSolution.steps.slice(0, revealedSteps).map((step) => (
-                <div key={step.stepNumber} className="space-y-0.5">
-                  <div className="handwritten-ink text-[1.3rem] sm:text-[1.48rem] leading-relaxed flex flex-wrap items-baseline gap-x-2">
-                    <span className="opacity-75 text-[1.15rem]">Step {step.stepNumber}:</span>
-                    <MathFormula expr={step.latex} />
-                  </div>
-                  <p className="handwritten-ink text-[1.08rem] sm:text-[1.18rem] opacity-80 pl-1">
-                    {step.explanation}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {revealedSteps < fullSolution.steps.length ? (
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setRevealedSteps((r) => Math.min(fullSolution.steps.length, r + 1))}
-                  className="ms-btn-primary px-5 py-2 text-[0.92rem]"
-                >
-                  Next step →
-                </button>
-              </div>
-            ) : (
-              <div className="pt-4 mt-2 border-t border-dashed border-rule space-y-3">
-                {fullSolution.finalAnswerLatex && (
-                  <div className="handwritten-ink">
-                    <span className="block text-[1.15rem] opacity-75 mb-1">Final answer:</span>
-                    <span className="final-answer-box text-[1.35rem] sm:text-[1.55rem]">
-                      <MathFormula expr={fullSolution.finalAnswerLatex} />
-                    </span>
-                  </div>
-                )}
-
-                <p
-                  className="handwritten-ink text-[1.18rem] sm:text-[1.28rem]"
-                  style={{ color: fullSolution.verification.verified ? '#2c6e31' : '#6b4e00' }}
-                >
-                  {fullSolution.verification.checkText}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* 6. Ask teacher — CLOSED by default, opens on click, Urdu/English option, NO technical warnings */}
-      <div className="studio-panel overflow-hidden">
-        <button
-          type="button"
-          onClick={() => {
-            if (!teacherOpen) {
-              if (tutorTurns.length === 0) void handleOpenTeacher(language);
-              else setTeacherOpen(true);
-            } else {
-              setTeacherOpen(false);
-            }
-          }}
-          className="w-full px-5 py-4 flex items-center justify-between gap-3 bg-transparent border-0 cursor-pointer text-left"
-        >
-          <span className="inline-flex items-center gap-2 font-bold text-ink text-[0.98rem]">
-            <MessageCircle className="w-4 h-4 text-red" />
-            Ask teacher
-          </span>
-          {teacherOpen ? (
-            <ChevronDown className="w-4 h-4 text-olive" />
-          ) : (
-            <ChevronRight className="w-4 h-4 text-olive" />
-          )}
-        </button>
-
-        {teacherOpen && (
-          <div className="px-5 pb-5 pt-1 border-t border-border/60 space-y-3">
-            <div className="flex items-center justify-end gap-1 pt-2">
-              <div className="flex rounded border border-line overflow-hidden text-[0.78rem]">
-                <button
-                  type="button"
-                  onClick={() => void handleOpenTeacher('urdu')}
-                  className={`px-3 py-1 cursor-pointer border-0 ${
-                    language === 'urdu' ? 'bg-ink text-surface' : 'bg-desk text-ink'
-                  }`}
-                >
-                  Urdu
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleOpenTeacher('english')}
-                  className={`px-3 py-1 cursor-pointer border-0 ${
-                    language === 'english' ? 'bg-ink text-surface' : 'bg-desk text-ink'
-                  }`}
-                >
-                  English
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2 max-h-[14rem] overflow-y-auto pr-1">
-              {tutorTurns.map((t, idx) => (
-                <div
-                  key={idx}
-                  className={`p-3 rounded text-[0.9rem] leading-snug ${
-                    t.role === 'tutor'
-                      ? 'bg-desk text-ink border border-line/60'
-                      : 'bg-ink text-surface ml-6'
-                  }`}
-                >
-                  <SmartMathLine text={t.text} />
-                </div>
-              ))}
-              {loadingTutor && (
-                <p className="text-[0.82rem] text-olive italic">Thinking…</p>
-              )}
-            </div>
-
-            <form onSubmit={handleSendReply} className="flex gap-2">
-              <input
-                type="text"
-                value={studentReply}
-                onChange={(e) => setStudentReply(e.target.value)}
-                placeholder={language === 'urdu' ? 'Apna sawal likho…' : 'Ask a question…'}
-                className="flex-1 min-w-0 px-3 py-2 bg-desk/50 border border-line rounded-[10px_13px_11px_12px] text-[0.9rem] focus:outline-none focus:border-ink"
-              />
-              <button
-                type="submit"
-                disabled={loadingTutor || !studentReply.trim()}
-                className="ms-btn-secondary px-3 py-2"
-                aria-label="Send"
-              >
-                <Send className="w-3.5 h-3.5" />
-              </button>
-            </form>
-          </div>
-        )}
-      </div>
     </section>
   );
 }

@@ -70,14 +70,14 @@ export function SmartMathLine({ text, className = '' }: { text: string; classNam
     return <span className={className}>{trimmed}</span>;
   }
 
-  // Split optional leading label like "Q. Evaluate:" / "Solution:" / "Ans:"
-  const prefixMatch = trimmed.match(/^((?:Q\.?\s*\d*\.?\s*)?(?:Evaluate|Solve|Simplify|Find|Differentiate|Integrate|Solution|Answer|Ans|Step\s*\d+)\s*:?)\s+(.+)$/i);
+  // Split optional leading label like "Q. Evaluate:" / "Auxiliary equation:" / "Solution:" / "Ans:"
+  const prefixMatch = trimmed.match(/^([A-Za-z][A-Za-z0-9\s.'()/-]{0,28}:)\s+(.+)$/);
   if (prefixMatch && prefixMatch[2]) {
     const label = prefixMatch[1];
     const rest = prefixMatch[2].replace(/^:\s*/, '');
     return (
       <span className={className}>
-        <span className="font-bold mr-1.5">{label}</span>
+        <span className="font-semibold mr-1.5">{label}</span>
         <MathFormula expr={rest} />
       </span>
     );
