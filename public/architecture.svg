@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 540" width="1160" height="540" role="img" aria-label="Marksmith system architecture diagram">
+  <title>Marksmith Architecture</title>
+  <rect x="0" y="0" width="1160" height="540" fill="#ffffff" />
+
+  <style>
+    .ink { fill: none; stroke: #1a1a1a; stroke-linecap: round; stroke-linejoin: round; }
+    .box { fill: #ffffff; stroke: #1a1a1a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .box-soft { fill: #ffffff; stroke: #1a1a1a; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.45; }
+    .title { font-family: "Segoe Print", "Bradley Hand", "Caveat", "Comic Sans MS", cursive, sans-serif; font-size: 27px; font-weight: 700; fill: #1a1a1a; }
+    .heading { font-family: "Segoe Print", "Bradley Hand", "Caveat", "Comic Sans MS", cursive, sans-serif; font-size: 19px; font-weight: 700; fill: #1a1a1a; }
+    .label { font-family: "Segoe Print", "Bradley Hand", "Caveat", "Comic Sans MS", cursive, sans-serif; font-size: 15px; fill: #1a1a1a; }
+    .small { font-family: "Segoe Print", "Bradley Hand", "Caveat", "Comic Sans MS", cursive, sans-serif; font-size: 13.5px; fill: #1a1a1a; }
+  </style>
+
+  <!-- Title circled loosely (pure monochrome, zero color) -->
+  <path class="ink" stroke-width="2" d="M 416,58 C 412,30 490,20 584,22 C 680,24 756,34 750,59 C 745,84 662,92 574,90 C 482,88 419,80 416,58 Z" />
+  <path class="ink" stroke-width="1.2" opacity="0.55" d="M 424,54 C 425,31 495,24 580,26 C 672,27 746,36 742,57 C 738,79 658,87 578,86 C 486,84 422,74 424,54" />
+  <text x="582" y="61" text-anchor="middle" class="title">Marksmith Architecture</text>
+  <path class="ink" stroke-width="1.7" d="M 454,70 Q 582,66 712,69" />
+  <path class="ink" stroke-width="1.3" d="M 458,74 Q 584,71 708,73" />
+
+  <!-- Column 1: Student -->
+  <text x="115" y="182" text-anchor="middle" class="heading">Student</text>
+  <!-- Simple hand-drawn stick figure -->
+  <circle class="ink" stroke-width="2" cx="115" cy="214" r="15" />
+  <path class="ink" stroke-width="2" d="M 115,229 Q 116,252 114,274" />
+  <path class="ink" stroke-width="2" d="M 92,248 Q 115,241 138,247" />
+  <path class="ink" stroke-width="2" d="M 114,274 Q 103,294 95,308" />
+  <path class="ink" stroke-width="2" d="M 114,274 Q 127,293 135,308" />
+
+  <!-- Hand-drawn box: Photo / Camera / Text -->
+  <path class="box" d="M 44,328 Q 115,325 186,329 Q 191,354 185,378 Q 114,381 43,377 Q 39,353 44,328 Z" />
+  <path class="box-soft" d="M 46,331 Q 117,327 184,331 Q 189,356 183,376 Q 112,379 45,375 Q 41,351 46,331 Z" />
+  <text x="115" y="349" text-anchor="middle" class="small">Photo / Camera</text>
+  <text x="115" y="367" text-anchor="middle" class="small">or Text Input</text>
+
+  <!-- Arrow: Student -> React Frontend -->
+  <path class="ink" stroke-width="1.9" d="M 192,272 Q 222,268 250,273" />
+  <path class="ink" stroke-width="1.9" d="M 241,266 L 252,273 L 241,279" />
+  <text x="221" y="259" text-anchor="middle" class="small">upload</text>
+
+  <!-- Column 2: React Frontend -->
+  <path class="box" d="M 258,136 Q 382,131 504,136 Q 511,276 504,412 Q 380,418 257,412 Q 251,274 258,136 Z" />
+  <path class="box-soft" d="M 261,139 Q 384,134 501,139 Q 508,279 501,409 Q 378,415 260,409 Q 254,271 261,139 Z" />
+  <text x="381" y="166" text-anchor="middle" class="heading">React Frontend</text>
+  <path class="ink" stroke-width="1.2" opacity="0.6" d="M 284,176 Q 382,173 478,176" />
+
+  <!-- Sub-box 1: Scanner & Crop -->
+  <path class="box" d="M 280,200 Q 381,197 482,200 Q 485,227 481,254 Q 380,257 279,254 Q 276,227 280,200 Z" />
+  <text x="381" y="232" text-anchor="middle" class="label">Scanner &amp; Crop</text>
+
+  <!-- Sub-box 2: Notebook Paper UI (KaTeX) -->
+  <path class="box" d="M 280,270 Q 381,267 482,270 Q 485,297 481,324 Q 380,327 279,324 Q 276,297 280,270 Z" />
+  <text x="381" y="294" text-anchor="middle" class="label">Notebook Paper UI</text>
+  <text x="381" y="313" text-anchor="middle" class="small">(KaTeX + Highlights)</text>
+
+  <!-- Sub-box 3: Ask Teacher (Voice & Chat) -->
+  <path class="box" d="M 280,340 Q 381,337 482,340 Q 485,367 481,394 Q 380,397 279,394 Q 276,367 280,340 Z" />
+  <text x="381" y="364" text-anchor="middle" class="label">Ask Teacher</text>
+  <text x="381" y="383" text-anchor="middle" class="small">(Urdu / English Voice)</text>
+
+  <!-- Arrow: React Frontend -> Node / Express API -->
+  <path class="ink" stroke-width="1.9" d="M 510,274 Q 542,270 573,274" />
+  <path class="ink" stroke-width="1.9" d="M 564,267 L 575,274 L 564,280" />
+  <text x="542" y="261" text-anchor="middle" class="small">/api/*</text>
+
+  <!-- Column 3: Node / Express API -->
+  <path class="box" d="M 582,126 Q 708,121 834,126 Q 841,274 834,420 Q 706,426 581,420 Q 575,274 582,126 Z" />
+  <path class="box-soft" d="M 585,129 Q 710,124 831,129 Q 838,277 831,417 Q 704,423 584,417 Q 578,271 585,129 Z" />
+  <text x="708" y="156" text-anchor="middle" class="heading">Node / Express API</text>
+  <path class="ink" stroke-width="1.2" opacity="0.6" d="M 608,166 Q 708,163 808,166" />
+
+  <!-- Sub-box 1: Rate Limit & Security -->
+  <path class="box" d="M 604,186 Q 708,183 812,186 Q 815,209 811,232 Q 707,235 603,232 Q 600,209 604,186 Z" />
+  <text x="708" y="214" text-anchor="middle" class="label">Rate Limit &amp; Security</text>
+
+  <!-- Sub-box 2: OCR Extractor -->
+  <path class="box" d="M 604,244 Q 708,241 812,244 Q 815,267 811,290 Q 707,293 603,290 Q 600,267 604,244 Z" />
+  <text x="708" y="272" text-anchor="middle" class="label">OCR Extractor (Zod)</text>
+
+  <!-- Sub-box 3: Hybrid Math Engine -->
+  <path class="box" d="M 604,302 Q 708,299 812,302 Q 815,325 811,348 Q 707,351 603,348 Q 600,325 604,302 Z" />
+  <text x="708" y="330" text-anchor="middle" class="label">Hybrid Math Engine</text>
+
+  <!-- Sub-box 4: Voice & Tutor Router -->
+  <path class="box" d="M 604,360 Q 708,357 812,360 Q 815,383 811,406 Q 707,409 603,406 Q 600,383 604,360 Z" />
+  <text x="708" y="388" text-anchor="middle" class="label">Voice &amp; Tutor Router</text>
+
+  <!-- Column 4: External Engines -->
+  <!-- Box 1: Gemini Vision & Chat -->
+  <path class="box" d="M 910,164 Q 1012,160 1114,164 Q 1119,198 1114,232 Q 1012,236 909,232 Q 905,198 910,164 Z" />
+  <path class="box-soft" d="M 912,167 Q 1014,163 1112,167 Q 1117,201 1112,230 Q 1010,234 911,230 Q 907,196 912,167 Z" />
+  <text x="1012" y="193" text-anchor="middle" class="label">Gemini Vision &amp; Chat</text>
+  <text x="1012" y="213" text-anchor="middle" class="small">(fallback chain)</text>
+
+  <!-- Box 2: mathjs + nerdamer -->
+  <path class="box" d="M 910,262 Q 1012,258 1114,262 Q 1119,296 1114,330 Q 1012,334 909,330 Q 905,296 910,262 Z" />
+  <path class="box-soft" d="M 912,265 Q 1014,261 1112,265 Q 1117,299 1112,328 Q 1010,332 911,328 Q 907,294 912,265 Z" />
+  <text x="1012" y="291" text-anchor="middle" class="label">mathjs + nerdamer</text>
+  <text x="1012" y="311" text-anchor="middle" class="small">(symbolic check)</text>
+
+  <!-- Box 3: Gemini TTS Audio -->
+  <path class="box" d="M 910,358 Q 1012,354 1114,358 Q 1119,392 1114,426 Q 1012,430 909,426 Q 905,392 910,358 Z" />
+  <path class="box-soft" d="M 912,361 Q 1014,357 1112,361 Q 1117,395 1112,424 Q 1010,428 911,424 Q 907,390 912,361 Z" />
+  <text x="1012" y="387" text-anchor="middle" class="label">Gemini TTS Audio</text>
+  <text x="1012" y="407" text-anchor="middle" class="small">(Urdu &amp; English WAV)</text>
+
+  <!-- Connecting arrows Column 3 -> Column 4 -->
+  <!-- OCR Extractor -> Gemini Vision & Chat -->
+  <path class="ink" stroke-width="1.7" d="M 816,264 Q 862,216 904,198" />
+  <path class="ink" stroke-width="1.7" d="M 894,196 L 906,197 L 899,207" />
+
+  <!-- Hybrid Math Engine -> mathjs + nerdamer -->
+  <path class="ink" stroke-width="1.7" d="M 816,322 Q 862,306 904,298" />
+  <path class="ink" stroke-width="1.7" d="M 894,294 L 906,298 L 896,306" />
+
+  <!-- Voice & Tutor Router -> Gemini TTS Audio -->
+  <path class="ink" stroke-width="1.7" d="M 816,386 Q 862,390 904,392" />
+  <path class="ink" stroke-width="1.7" d="M 895,386 L 906,392 L 894,398" />
+
+  <!-- Bottom return flow arrow: Node / Express API -> React Frontend -->
+  <path class="ink" stroke-width="1.9" stroke-dasharray="7 5" d="M 708,426 C 708,478 381,478 381,420" />
+  <path class="ink" stroke-width="1.9" d="M 374,430 L 381,418 L 388,430" />
+
+  <!-- Annotation note box along bottom (plain monochrome sketchy rectangle) -->
+  <path class="box" d="M 314,478 Q 544,475 774,478 Q 778,496 774,514 Q 544,517 314,514 Q 310,496 314,478 Z" />
+  <text x="544" y="501" text-anchor="middle" class="small">first mistake + hint + verified solution + Urdu / English audio</text>
+</svg>

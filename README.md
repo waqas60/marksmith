@@ -8,20 +8,32 @@
 
 Upload your handwritten work. Marksmith checks your answers step by step, highlights what's correct, catches mistakes, and shows you exactly what's missing.
 
+## Live App
+
+- **Live App (Google AI Studio):** https://marksmith-app.ai.studio
+- **Google AI Studio Project:** https://aistudio.google.com/apps/e2ebe4f2-9cf1-4f19-b79d-b57904fbe316
+
+## Architecture
+
+<p align="center">
+  <img src="public/architecture.svg" alt="Marksmith Architecture Diagram" width="100%" />
+</p>
+
 ## Core Features
 
-- **Multi-page capture studio:** Capture with rear camera (`facingMode: environment`), upload multiple images, drag-and-drop, reorder, replace, remove, rotate 90°, enhance contrast, and manually adjust 4-corner perspective crops per page.
-- **Transcription & rubric review:** Page-by-page extraction via Google Gemini (`@google/genai`) validated with Zod. Students review and edit extracted lines, paragraphs, equations, or code and inspect either their **instructor-supplied official rubric** or a clearly labeled **AI-generated proposed framework** before marking.
-- **Evidence-based evaluation engine:** Uses deterministic symbolic checking (`mathjs` / `nerdamer`) for supported algebraic and differentiation steps, never overrides verified math with LLM guesses, distinguishes **Verified check** vs **AI suggestion** vs **Rubric check** vs **Cannot verify reliably**, and refuses to invent citations or exam percentages.
-- **Three-part marking workspace:** Original multi-page paper with annotations (Main) · selected finding, verbatim evidence quote, and rubric checklist (Context) · Urdu/English tutor and revision loop (Learning).
-- **Bilingual Urdu & English tutor:** `UrduTutorProvider` abstraction with explicit consent gating for NEU's experimental `urdu-realtime-1` beta voice model and working typed Pakistani Urdu / Academic English fallbacks.
+- **Photo upload & camera capture:** Capture with rear camera (`facingMode: environment`), upload multiple images, drag-and-drop, reorder, replace, remove, rotate 90°, enhance contrast, and manually adjust 4-corner perspective crops per page.
+- **Handwriting extraction & review:** Page-by-page extraction via Google Gemini (`@google/genai`) validated with Zod and automatic format normalization/retry. Students review and edit extracted lines, equations, paragraphs, or code before marking.
+- **First-mistake marking:** Hybrid deterministic symbolic checking (`mathjs` / `nerdamer`) combined with Gemini reasoning highlights only the earliest mistake on lined notebook paper with a short, non-spoiling hint.
+- **Verified handwritten solution:** Reveals the complete step-by-step solution on dark-blue-ink ruled paper with KaTeX notation and symbolic verification checks (differentiation for integrals, substitution for equations).
+- **Interactive Urdu & English voice teacher:** Collapsible **Ask teacher** chat with natural Urdu and English speech playback (`gemini-3.8-flash-tts`, fallback to `gemini-3.8-flash-lite-tts`), browser speech recognition mic input, and silent multi-model fallback on the backend.
 
 ## Technology Stack
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, KaTeX, Lucide React
 - **Backend:** Node.js, Express 5, TypeScript (`tsx`)
 - **Symbolic Math:** `mathjs`, `nerdamer`
-- **AI & Validation:** `@google/genai`, `zod`
+- **AI & Voice:** `@google/genai` (Gemini Vision, Chat & `gemini-3.8-flash-tts`), `zod`
+- **Security:** Per-IP sliding-window rate limiting, security headers, strict JSON/image validation
 - **Testing:** Vitest
 
 ## Local Setup
@@ -33,9 +45,10 @@ cp .env.example .env
 
 Optional server-side variables in `.env`:
 
-- `GEMINI_API_KEY` — enables automatic multi-page handwriting OCR, Gemini-assisted rubric analysis, and Gemini-assisted Urdu/English tutoring.
-- `GEMINI_MODEL` — optional model override (defaults to `gemini-helium`).
-- `NEU_URDU_REALTIME_URL` and `NEU_API_KEY` — placeholders for authorized NEU `urdu-realtime-1` beta voice access.
+- `GEMINI_API_KEY` — enables automatic handwriting OCR, step analysis, full solution generation, and Urdu/English voice tutoring.
+- `GEMINI_MODEL` — optional model override (defaults to `gemini-3.5-flash-lite` with automatic fallback).
+- `NEU_URDU_REALTIME_URL` and `NEU_API_KEY` — optional placeholders for authorized NEU `urdu-realtime-1` beta voice access.
+- `KV_REST_API_URL` / `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_*`) — optional Redis store for cross-instance persistent visitor counts.
 
 ## Running & Testing
 
@@ -49,7 +62,6 @@ npm run build      # Builds production frontend and server
 ## Privacy & Known Limitations
 
 - Submission history is stored locally in the browser (`localStorage`); no account is required and images are processed in memory without server-side disk persistence.
-- Marksmith does not store raw audio. Enabling live NEU `urdu-realtime-1` beta voice requires explicit consent because the free beta may record and review conversations under NEU's published terms.
-- Public browser SDK/token-handshake specifications for NEU `urdu-realtime-1` are not included here; without authorized access, live voice honestly reports unavailable and falls back to typed Urdu or English tutoring.
-- Deterministic symbolic verification covers algebraic simplification, linear equations, basic quadratics, rearrangement, and basic differentiation. Integration, advanced proofs, hand-drawn diagrams, and compiled code execution are marked `Cannot verify reliably` / `Needs review` rather than guessed.
+- Marksmith does not store raw audio. Speech synthesis runs through server-side Gemini TTS only when requested or enabled.
+- Deterministic symbolic verification covers algebraic simplification, linear equations, basic quadratics, rearrangement, and basic differentiation. Complex proofs, hand-drawn diagrams, and compiled code execution use evidence-based review and may be flagged for verification rather than guessed.
 - Marksmith does not claim plagiarism or originality detection and never fabricates citations or official exam scores.
