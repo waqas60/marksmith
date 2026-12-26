@@ -41,7 +41,7 @@ const ITEMS: AnnotationItem[] = [
     num: '3',
     label: 'State linearity & component assumptions',
     status: 'review',
-    detail: 'Overclaims safety under “all loads”. At undergraduate/master’s depth, specify constant linear R, L, C.',
+    detail: 'Overclaims safety under “all loads”. State the constant linear R, L, C assumption explicitly.',
     source: 'AI suggestion · review',
   },
 ];
@@ -107,7 +107,7 @@ export function HeroComposition() {
                 Q1. Derive the step-response damping condition for a series RLC network and evaluate settling time.
               </p>
               <p className="italic text-olive text-[0.92rem] mt-1">
-                an undergraduate engineering answer, marked line by line:
+                a student’s handwritten answer, marked line by line:
               </p>
             </div>
 

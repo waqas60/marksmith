@@ -376,20 +376,6 @@ export default function App() {
                     thinking{' '}
                     <span className="relative inline-block">
                       <span className="swipe">goes wrong.</span>
-                      <span
-                        aria-hidden="true"
-                        className="hidden desk:inline-flex items-center gap-1.5 ml-3 align-middle whitespace-nowrap pointer-events-none"
-                      >
-                        <svg viewBox="0 0 64 28" fill="none" className="w-11 h-5 text-red shrink-0 translate-y-1">
-                          <path d="M60 4C44 17 24 21 6 19" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                          <path d="M14 13L5 19L13 25" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                        <span className="hand tracking-normal text-[1.75rem] text-red -rotate-3 leading-[0.98] inline-block">
-                          school to
-                          <br />
-                          master’s
-                        </span>
-                      </span>
                     </span>
                   </span>
                 </h1>
@@ -579,15 +565,15 @@ export default function App() {
                 How it marks your work
               </h2>
               <p className="text-olive mt-2.5 max-w-[42rem]">
-                A Grade 8 short answer and an MPhil derivation should never share one flat checklist. Here’s how Marksmith marks seriously.
+                Every mark points at the exact line on your paper so you know what to fix.
               </p>
 
               <ol className="mt-9 grid gap-x-12 gap-y-8 desk:grid-cols-2">
                 {[
                   {
                     num: '1',
-                    title: 'Adapted to your academic level',
-                    body: 'School focuses on foundations, College on derivations and units, Undergraduate on rigor and edge cases, and Master’s on methodology, assumptions, limitations, and evidence quality.',
+                    title: 'Adapts automatically to your work',
+                    body: 'Works for any topic or format—maths, science, engineering, code, short answers, or essays—checking reasoning, steps, and missing details.',
                   },
                   {
                     num: '2',
